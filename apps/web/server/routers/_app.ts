@@ -10,6 +10,7 @@ import { recordsRouter } from "./records";
 import { patientNotesRouter } from "./patient-notes";
 import { offlineRouter } from "./offline";
 import { billingRouter } from "./billing";
+import { posIntegrationRouter } from "./pos-integration";
 import { dashboardRouter } from "./dashboard";
 import { whiteboardRouter } from "./whiteboard";
 import { reportsRouter } from "./reports";
@@ -53,6 +54,7 @@ export const appRouter = createRouter({
   offline: offlineRouter,
   offlineField: offlineFieldRouter,
   billing: billingRouter,
+  posIntegration: posIntegrationRouter,
   dashboard: dashboardRouter,
   whiteboard: whiteboardRouter,
   reports: reportsRouter,

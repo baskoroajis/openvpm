@@ -13,6 +13,7 @@ const COUNTRY_LOCALE: Record<string, string> = {
   IT: "it-IT",
   JP: "ja-JP",
   MX: "es-MX",
+  ID: "id-ID",
 };
 
 export function localeForCountry(country?: string | null): string {
@@ -32,7 +33,9 @@ export function formatCurrency(
     useGrouping: true,
     // Keep fractional yen visible when the existing two-decimal invoice/tax
     // arithmetic produces them. Formatting must never silently round a balance.
-    ...(currency.toLowerCase() === "jpy" ? { maximumFractionDigits: 2 } : {}),
+    ...(["jpy", "idr"].includes(currency.toLowerCase())
+      ? { maximumFractionDigits: 2 }
+      : {}),
   }).format(Number.isFinite(n) ? (n as number) : 0);
 }
 
@@ -75,6 +78,9 @@ export function regionDefaults(country?: string | null): RegionDefaults {
     case "JP":
       // Editable standard-rate default, not a Japanese tax-compliance engine.
       return { currency: "jpy", taxRatePercent: "10.00", timezone: "Asia/Tokyo" };
+    case "ID":
+      // Prices are whole rupiah; iPos works out any tax, so the vet app adds none.
+      return { currency: "idr", taxRatePercent: "0.00", timezone: "Asia/Jakarta" };
     default:
       return { currency: "usd", taxRatePercent: "8.00", timezone: "America/New_York" };
   }

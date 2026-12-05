@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { Inter, DM_Sans } from "next/font/google";
 import { Providers } from "@/lib/providers";
 import "@/styles/globals.css";
@@ -14,7 +15,9 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "OpenVPM: Open-Source Veterinary Practice Management",
+  title: PRODUCT_NAME === "OpenVPM"
+    ? "OpenVPM: Open-Source Veterinary Practice Management"
+    : PRODUCT_NAME,
   description:
     "The first modern, open-source, API-first practice management system built for the veterinary community. Beautiful, fast, and free.",
   icons: {

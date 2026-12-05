@@ -1,5 +1,6 @@
 "use client";
 
+import { PRODUCT_NAME } from "@/lib/brand";
 import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -85,7 +86,7 @@ function PracticeLogin() {
             <PawMark className="h-6 w-6" />
           </span>
           <h1 className="font-heading text-2xl font-bold text-foreground">
-            OpenVPM
+            {PRODUCT_NAME}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Sign in to your practice

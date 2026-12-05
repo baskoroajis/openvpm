@@ -1,5 +1,6 @@
 "use client";
 
+import { useAddressLabels } from "@/lib/locale/useAddressLabels";
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -89,6 +90,7 @@ function canManageClientFormRole(role?: string | null): boolean {
 }
 
 function EditClientForm() {
+  const addressText = useAddressLabels();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [form, setForm] = useState({
@@ -541,26 +543,26 @@ function EditClientForm() {
           </div>
           <div>
             <label className="text-sm font-medium" htmlFor="state">
-              State
+              {addressText.state}
             </label>
             <Input
               id="state"
               value={form.state}
               onChange={(e) => updateField("state", e.target.value)}
-              placeholder="State"
+              placeholder={addressText.state}
               className="mt-1"
               maxLength={CLIENT_STATE_MAX_LENGTH}
             />
           </div>
           <div>
             <label className="text-sm font-medium" htmlFor="zip">
-              Zip
+              {addressText.zip}
             </label>
             <Input
               id="zip"
               value={form.zip}
               onChange={(e) => updateField("zip", e.target.value)}
-              placeholder="Zip code"
+              placeholder={addressText.zip}
               className="mt-1"
               maxLength={CLIENT_ZIP_MAX_LENGTH}
             />

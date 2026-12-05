@@ -1,8 +1,10 @@
 "use client";
 
+import { PRODUCT_NAME } from "@/lib/brand";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { usePosMode } from "@/components/encounters/use-pos";
 import { signOut, useSession } from "next-auth/react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,8 @@ type SidebarProps = {
   onNavigate?: () => void;
   width?: "fixed" | "full";
 };
+
+const HIDDEN_WITH_POS = ["/controlled-substances"];
 
 export function Sidebar({
   className,
@@ -77,13 +81,18 @@ export function Sidebar({
         scribe?.available === true && (scribe.enabled || scribe.canManage),
       )
     : [];
-  const coreItems = CORE_PATHS.flatMap((href) =>
-    availableItems.filter((item) => item.href === href),
+  // Vetline iPos: modules the clinic does not use are hidden from the menu.
+  const { posMode } = usePosMode();
+  const menuItems = availableItems.filter(
+    (item) => !(posMode && HIDDEN_WITH_POS.includes(item.href)),
   );
-  const toolItems = availableItems.filter(
+  const coreItems = CORE_PATHS.flatMap((href) =>
+    menuItems.filter((item) => item.href === href),
+  );
+  const toolItems = menuItems.filter(
     (item) => !CORE_PATHS.includes(item.href) && item.href !== "/settings",
   );
-  const settingsItem = availableItems.find((item) => item.href === "/settings");
+  const settingsItem = menuItems.find((item) => item.href === "/settings");
   const { pinned, togglePin, layout, setLayout } = useSidebarPins(
     session?.user?.practiceId,
     session?.user?.id,
@@ -164,7 +173,7 @@ export function Sidebar({
             </div>
           )}
           {!isCollapsed && (
-            <span className="font-heading text-lg font-semibold">OpenVPM</span>
+            <span className="font-heading text-lg font-semibold">{PRODUCT_NAME}</span>
           )}
         </Link>
       </div>
@@ -179,7 +188,7 @@ export function Sidebar({
           className="space-y-0.5"
           aria-label={focused ? "Core navigation" : "Full navigation"}
         >
-          {(focused ? coreItems : availableItems).map((item) => (
+          {(focused ? coreItems : menuItems).map((item) => (
             <li key={item.href}>{navLink(item)}</li>
           ))}
         </ul>

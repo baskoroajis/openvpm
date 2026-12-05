@@ -42,6 +42,7 @@ type ServiceRow = {
   category: string | null;
   defaultPrice: string;
   taxable: boolean;
+  externalSource?: string | null;
 };
 
 const EMPTY_FORM: ServiceForm = {
@@ -362,7 +363,14 @@ export function ServicesTab() {
                     {service.taxable ? "Taxable" : "Not taxable"}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
+                    {service.externalSource === "ipos4" ? (
+                      <div className="flex justify-end">
+                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                          Managed in iPos
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end gap-1">
                       <Button
                         aria-label={`Edit ${service.name}`}
                         size="icon"
@@ -395,6 +403,7 @@ export function ServicesTab() {
                         <Archive className="h-4 w-4" />
                       </Button>
                     </div>
+                    )}
                   </td>
                 </tr>
               );

@@ -25,6 +25,7 @@ import {
   Check,
   AlertTriangle,
   Layers,
+  Link2,
   CreditCard,
   ImageIcon,
   Mail,
@@ -50,6 +51,8 @@ import { BookingTab } from "@/components/settings/booking-tab";
 import { ProviderHours } from "@/components/settings/provider-hours";
 import { MigrationHelpRequest } from "@/components/onboarding/migration-help-request";
 import { ServicesTab } from "@/components/settings/services-tab";
+import { usePosMode } from "@/components/encounters/use-pos";
+import { PosIntegrationTab } from "@/components/settings/pos-integration-tab";
 import { AmbulatoryWorkspaceSettingsCard } from "@/components/settings/ambulatory-workspace-settings";
 import {
   TemplateCatalogPicker,
@@ -163,6 +166,7 @@ type Tab =
   | "wellness"
   | "messaging"
   | "booking"
+  | "pos"
   | "billing";
 
 const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
@@ -177,10 +181,15 @@ const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "wellness", label: "Wellness Plans", icon: HeartPulse },
   { id: "messaging", label: "Messaging", icon: MessageSquare },
   { id: "booking", label: "Online Booking", icon: Globe },
+  { id: "pos", label: "Vetline iPos", icon: Link2 },
   { id: "billing", label: "Plan & Billing", icon: CreditCard },
 ];
 
-const CURRENCIES = ["usd", "gbp", "eur", "cad", "aud", "jpy", "mxn"];
+// Vetline iPos: settings the clinic does not use (wellness plans, SMS/email
+// messaging, subscription billing) are hidden.
+const POS_HIDDEN_TABS: Tab[] = ["wellness", "messaging", "billing"];
+
+const CURRENCIES = ["usd", "gbp", "eur", "cad", "aud", "jpy", "mxn", "idr"];
 
 const PRESET_COLORS = [
   "#0d9488",
@@ -371,6 +380,7 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const { data: session, status } = useSession();
   const { openWelcome } = useWelcome();
+  const { posMode } = usePosMode();
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get("tab") as Tab) || "practice";
   const [activeTab, setActiveTab] = useState<Tab>(
@@ -427,7 +437,9 @@ function SettingsPageInner() {
           aria-label="Settings sections"
         >
           <div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-            {tabs.map((tab) => {
+            {tabs
+              .filter((tab) => !(posMode && POS_HIDDEN_TABS.includes(tab.id)))
+              .map((tab) => {
               const Icon = tab.icon;
               return (
                 <button
@@ -461,6 +473,7 @@ function SettingsPageInner() {
           {activeTab === "wellness" && <WellnessPlansTab />}
           {activeTab === "messaging" && <MessagingTab />}
           {activeTab === "booking" && <BookingTab />}
+          {activeTab === "pos" && <PosIntegrationTab />}
           {activeTab === "billing" && <BillingTab />}
         </div>
       </div>

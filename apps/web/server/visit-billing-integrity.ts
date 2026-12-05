@@ -36,7 +36,7 @@ export async function markCompletedVisitCloseoutPaid(
   input: {
     appointmentId: string | null | undefined;
     invoiceId: string;
-    source: "dashboard_payment" | "dashboard_adjustment" | "stripe" | "stripe_connect";
+    source: "dashboard_payment" | "dashboard_adjustment" | "stripe" | "stripe_connect" | "ipos";
     userId?: string | null;
     paymentId?: string | null;
     adjustmentId?: string | null;

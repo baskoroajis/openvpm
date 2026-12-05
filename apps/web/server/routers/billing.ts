@@ -15,6 +15,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { isPosConfigured } from "@/lib/pos/config";
 import { createRouter, protectedProcedure, requireRole } from "../trpc";
 import {
   computeStockDeductions,
@@ -1669,6 +1670,74 @@ async function restoreProductStock(
   }
 }
 
+/** Services copied from Vetline iPos are managed there; edits here would be overwritten. */
+async function assertServiceNotPosManaged(
+  db: Database,
+  practiceId: string,
+  serviceId: string
+) {
+  if (!isPosConfigured()) return;
+  const [row] = await db
+    .select({ externalSource: services.externalSource })
+    .from(services)
+    .where(and(eq(services.id, serviceId), eq(services.practiceId, practiceId)))
+    .limit(1);
+  if (row?.externalSource === "ipos4") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "This item comes from iPos. Change it in iPos; it refreshes here automatically.",
+    });
+  }
+}
+
+/**
+ * With Vetline iPos switched on, doctors capture the visit charges and every
+ * line must be an iPos item (the cashier can only ring up what iPos knows).
+ */
+const INVOICE_CAPTURE_ROLES = (
+  isPosConfigured()
+    ? ["admin", "front_desk", "veterinarian"]
+    : ["admin", "front_desk"]
+) as Array<"admin" | "front_desk" | "veterinarian">;
+
+async function assertOnlyPosItems(
+  db: Database,
+  practiceId: string,
+  items: Array<{ description: string; itemType: string; itemId?: string | null }>
+) {
+  if (!isPosConfigured() || items.length === 0) return;
+  const ids = items
+    .filter((item) => item.itemType === "service" && item.itemId)
+    .map((item) => item.itemId as string);
+  const posIds = new Set<string>();
+  if (ids.length > 0) {
+    const rows = await db
+      .select({ id: services.id })
+      .from(services)
+      .where(
+        and(
+          eq(services.practiceId, practiceId),
+          inArray(services.id, ids),
+          eq(services.externalSource, "ipos4"),
+          isNull(services.deletedAt)
+        )
+      );
+    for (const row of rows) posIds.add(row.id);
+  }
+  const bad = items.filter(
+    (item) =>
+      item.itemType !== "service" || !item.itemId || !posIds.has(item.itemId)
+  );
+  if (bad.length > 0) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Only items from the iPos price list can be charged: ${bad
+        .map((item) => item.description)
+        .join(", ")}.`,
+    });
+  }
+}
+
 export const billingRouter = createRouter({
   // Region-aware billing config and display identity for the practice.
   // Available to any authenticated user so billing screens and client-facing
@@ -2714,6 +2783,7 @@ export const billingRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await assertActivePractice(ctx);
+      await assertServiceNotPosManaged(ctx.db, ctx.practiceId, input.id);
       const updated = await ctx.db.transaction(async (tx) => {
         await lockServiceCatalog(tx, ctx.practiceId);
         await assertServiceIdentityAvailable(
@@ -2757,6 +2827,7 @@ export const billingRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await assertActivePractice(ctx);
+      await assertServiceNotPosManaged(ctx.db, ctx.practiceId, input.id);
       const [archived] = await ctx.db
         .update(services)
         .set({ deletedAt: new Date() })
@@ -2784,6 +2855,7 @@ export const billingRouter = createRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await assertActivePractice(ctx);
+      await assertServiceNotPosManaged(ctx.db, ctx.practiceId, input.id);
       const restored = await ctx.db.transaction(async (tx) => {
         await lockServiceCatalog(tx, ctx.practiceId);
         await assertServiceIdentityAvailable(
@@ -2833,9 +2905,10 @@ export const billingRouter = createRouter({
     }),
 
   createInvoice: protectedProcedure
-    .use(requireRole("admin", "front_desk"))
+    .use(requireRole(...INVOICE_CAPTURE_ROLES))
     .input(createInvoiceInput)
     .mutation(async ({ ctx, input }) => {
+      await assertOnlyPosItems(ctx.db, ctx.practiceId, input.items);
       await assertClientBelongsToPractice(ctx, input.clientId);
       if (input.patientId) {
         await assertPatientBelongsToClient(ctx, input.patientId, input.clientId);
@@ -2979,9 +3052,10 @@ export const billingRouter = createRouter({
     }),
 
   updateInvoiceItems: protectedProcedure
-    .use(requireRole("admin", "front_desk"))
+    .use(requireRole(...INVOICE_CAPTURE_ROLES))
     .input(updateInvoiceItemsInput)
     .mutation(async ({ ctx, input }) => {
+      await assertOnlyPosItems(ctx.db, ctx.practiceId, input.items);
       const [practice] = await ctx.db
         .select({ taxRatePercent: practices.taxRatePercent })
         .from(practices)

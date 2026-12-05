@@ -34,6 +34,10 @@ export function getVisitCompletionAction(input: {
   canCreateSoap: boolean;
   canManageBilling: boolean;
   canManageVisit: boolean;
+  /** Vetline iPos is on: send to the cashier instead of reconciling and choosing a payment. */
+  posMode?: boolean;
+  /** invoice_pos_handoffs.state for the active invoice, if any. */
+  posHandoffState?: string | null;
 }): VisitCompletionAction {
   if (
     input.appointmentStatus === "checked_out" ||
@@ -110,7 +114,26 @@ export function getVisitCompletionAction(input: {
         };
   }
 
-  if ((input.unresolvedWorkCount ?? 0) > 0) {
+  if (
+    input.posMode &&
+    !["pending", "held", "paid"].includes(input.posHandoffState ?? "")
+  ) {
+    return input.canManageBilling
+      ? {
+          target: "charge_capture",
+          title: "Send the visit to the cashier",
+          description:
+            "Check the charges, choose the assistant and the doctor service charge, then send it to the cashier.",
+        }
+      : {
+          target: "blocked",
+          title: "Sending to the cashier needs a doctor or front desk",
+          description:
+            "An authorized teammate must send the charges to the cashier.",
+        };
+  }
+
+  if (!input.posMode && (input.unresolvedWorkCount ?? 0) > 0) {
     return input.canManageVisit
       ? {
           target: "reconciliation",
@@ -146,8 +169,9 @@ export function getVisitCompletionAction(input: {
     ? {
         target: "closeout",
         title: "Complete checkout",
-        description:
-          "Confirm payment or pay-later disposition and record how the owner received the handoff.",
+        description: input.posMode
+          ? "Record how the owner received the handoff. The cashier takes the payment in iPos."
+          : "Confirm payment or pay-later disposition and record how the owner received the handoff.",
       }
     : {
         target: "blocked",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useAddressLabels } from "@/lib/locale/useAddressLabels";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -90,6 +91,7 @@ function NewClientPageContent() {
 }
 
 function NewClientForm({ firstClinicDay }: { firstClinicDay: boolean }) {
+  const addressText = useAddressLabels();
   const router = useRouter();
   const utils = trpc.useUtils();
   const [form, setForm] = useState({
@@ -367,26 +369,26 @@ function NewClientForm({ firstClinicDay }: { firstClinicDay: boolean }) {
           </div>
           <div>
             <label className="text-sm font-medium" htmlFor="state">
-              State
+              {addressText.state}
             </label>
             <Input
               id="state"
               value={form.state}
               onChange={(e) => updateField("state", e.target.value)}
-              placeholder="State"
+              placeholder={addressText.state}
               className="mt-1"
               maxLength={CLIENT_STATE_MAX_LENGTH}
             />
           </div>
           <div>
             <label className="text-sm font-medium" htmlFor="zip">
-              Zip
+              {addressText.zip}
             </label>
             <Input
               id="zip"
               value={form.zip}
               onChange={(e) => updateField("zip", e.target.value)}
-              placeholder="Zip code"
+              placeholder={addressText.zip}
               className="mt-1"
               maxLength={CLIENT_ZIP_MAX_LENGTH}
             />

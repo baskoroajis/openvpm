@@ -39,7 +39,9 @@ import {
   visitCloseouts,
   visitWorkItems,
   users,
+  invoicePosHandoffs,
 } from "@openpims/db";
+import { isPosConfigured } from "@/lib/pos/config";
 import {
   CLOSEOUT_DIAGNOSIS_MAX_LENGTH,
   CLOSEOUT_FOLLOW_UP_NOTES_MAX_LENGTH,
@@ -188,7 +190,9 @@ const completeVisitInput = z
   .object({
     appointmentId: z.string().guid(),
     expectedRevision: z.number().int().min(1),
-    chargeDisposition: z.enum(["paid", "accounts_receivable", "no_charge"]),
+    // "pos_cashier" (Vetline iPos): the invoice was sent to the cashier. It is stored
+    // as "paid" if iPos already settled it, otherwise "accounts_receivable".
+    chargeDisposition: z.enum(["paid", "accounts_receivable", "no_charge", "pos_cashier"]),
     noChargeReason: optionalText("No-charge reason", CLOSEOUT_REASON_MAX_LENGTH),
     invoiceDueDate: clinicalDateInput("Invoice due date").nullish(),
     handoffMethod: z.enum(["print", "verbal", "declined"]),
@@ -2310,7 +2314,11 @@ export const encountersRouter = createRouter({
         if (appointment.status === "checked_out") {
           if (
             closeout?.status === "completed" &&
-            closeout.chargeDisposition === input.chargeDisposition &&
+            (closeout.chargeDisposition === input.chargeDisposition ||
+              (input.chargeDisposition === "pos_cashier" &&
+                ["paid", "accounts_receivable"].includes(
+                  closeout.chargeDisposition ?? "",
+                ))) &&
             closeout.handoffMethod === input.handoffMethod &&
             closeout.noChargeReason === input.noChargeReason
           ) {
@@ -2347,8 +2355,19 @@ export const encountersRouter = createRouter({
           });
         }
 
-        await syncVisitWorkItems(txCtx, input.appointmentId);
-        await assertNoUnresolvedVisitWork(txCtx, input.appointmentId);
+        const posMode = isPosConfigured();
+        if (input.chargeDisposition === "pos_cashier" && !posMode) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Vetline iPos is not switched on.",
+          });
+        }
+        // With iPos the cashier works from the sent invoice, so the separate
+        // "reconcile performed work" gate is not used.
+        if (!posMode) {
+          await syncVisitWorkItems(txCtx, input.appointmentId);
+          await assertNoUnresolvedVisitWork(txCtx, input.appointmentId);
+        }
 
         const invoiceRows = await appointmentInvoiceRows(
           txCtx,
@@ -2367,7 +2386,36 @@ export const encountersRouter = createRouter({
           ? await invoiceReadiness(txCtx, invoiceRows[0])
           : null;
         let invoiceId: string | null = null;
-        if (input.chargeDisposition === "no_charge") {
+        let storedDisposition: "paid" | "accounts_receivable" | "no_charge" =
+          input.chargeDisposition === "pos_cashier"
+            ? "accounts_receivable"
+            : input.chargeDisposition;
+        if (input.chargeDisposition === "pos_cashier") {
+          if (!invoice || invoice.itemCount < 1) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Save the visit charges and send them to the cashier first.",
+            });
+          }
+          const [handoff] = await tx
+            .select({ state: invoicePosHandoffs.state })
+            .from(invoicePosHandoffs)
+            .where(
+              and(
+                eq(invoicePosHandoffs.practiceId, ctx.practiceId),
+                eq(invoicePosHandoffs.invoiceId, invoice.id),
+              ),
+            )
+            .limit(1);
+          if (!handoff || !["pending", "held", "paid"].includes(handoff.state)) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Send this visit to the cashier before completing it.",
+            });
+          }
+          storedDisposition = handoff.state === "paid" ? "paid" : "accounts_receivable";
+          invoiceId = invoice.id;
+        } else if (input.chargeDisposition === "no_charge") {
           if (invoice) {
             const zeroDollarInvoiceReady =
               invoice.itemCount > 0 &&
@@ -2507,10 +2555,10 @@ export const encountersRouter = createRouter({
           .update(visitCloseouts)
           .set({
             status: "completed",
-            chargeDisposition: input.chargeDisposition,
+            chargeDisposition: storedDisposition,
             invoiceId,
             noChargeReason:
-              input.chargeDisposition === "no_charge"
+              storedDisposition === "no_charge"
                 ? input.noChargeReason
                 : null,
             handoffMethod: input.handoffMethod,

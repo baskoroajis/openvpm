@@ -71,6 +71,8 @@ import {
   APPOINTMENT_PATIENT_SEARCH_MAX_LENGTH,
   isAppointmentPatientSearchInputValid,
 } from "@/lib/scheduling/appointment-policy";
+import { PosSendPanel } from "@/components/encounters/pos-send-panel";
+import { usePosHandoffState, usePosMode } from "@/components/encounters/use-pos";
 import { ServicePicker } from "@/components/billing/service-picker";
 import { CapturePhotos } from "@/components/records/capture-photos";
 import { RecordVisitButton } from "@/components/scribe/visit-scribe-panel";
@@ -449,6 +451,7 @@ function EncounterLoading() {
 export default function EncounterWorkspacePage() {
   const params = useParams<{ appointmentId: string }>();
   const { data: session, status: sessionStatus } = useSession();
+  const { posMode: pagePosMode } = usePosMode();
   const appointmentId = params.appointmentId;
   const utils = trpc.useUtils();
   const [ambulatorySoapPlan, setAmbulatorySoapPlan] = useState("");
@@ -670,6 +673,7 @@ export default function EncounterWorkspacePage() {
         closeoutQuery={closeoutQuery}
         invoicesQuery={invoicesQuery}
         hasActiveInvoice={activeInvoices.length > 0}
+        activeInvoiceId={activeInvoices[0]?.id ?? null}
       />
 
       {appointment.notes ? (
@@ -975,7 +979,7 @@ export default function EncounterWorkspacePage() {
             }
           />
 
-          <VisitWorkReconciliation
+          {pagePosMode ? null : <VisitWorkReconciliation
             appointmentId={appointmentId}
             canManage={canManageVisit(role) && appointment.status === "in_exam"}
             canCorrect={
@@ -986,7 +990,7 @@ export default function EncounterWorkspacePage() {
             }
             canNoCharge={canManageBilling(role)}
             canVoid={role === "admin" || role === "veterinarian"}
-          />
+          />}
         </div>
 
         <div id="charge-capture" className="scroll-mt-4">
@@ -995,7 +999,9 @@ export default function EncounterWorkspacePage() {
             clientId={appointment.clientId}
             patientId={appointment.patientId}
             lock={getChargeCaptureLock({
-              roleCanManageBilling: canManageBilling(role),
+              roleCanManageBilling:
+                canManageBilling(role) ||
+                (pagePosMode && role === "veterinarian"),
               appointmentStatus: appointment.status,
               appointmentStatusLabel:
                 APPOINTMENT_STATUS_LABELS[appointment.status],
@@ -1029,7 +1035,9 @@ function VisitCompletionGuide({
   closeoutQuery,
   invoicesQuery,
   hasActiveInvoice,
+  activeInvoiceId,
 }: {
+  activeInvoiceId: string | null;
   appointmentId: string;
   appointmentStatus: string;
   patientId: string | null;
@@ -1038,9 +1046,11 @@ function VisitCompletionGuide({
   invoicesQuery: InvoiceQueryState;
   hasActiveInvoice: boolean;
 }) {
+  const { posMode, ready: posReady } = usePosMode();
+  const posHandoffState = usePosHandoffState(activeInvoiceId);
   const reconciliation = trpc.encounters.getVisitReconciliation.useQuery(
     { appointmentId },
-    { enabled: Boolean(appointmentId && patientId) },
+    { enabled: Boolean(appointmentId && patientId && posReady && !posMode) },
   );
   const closeoutStatus = closeoutQuery.data?.closeout?.status;
   const completed = closeoutStatus === "completed";
@@ -1052,16 +1062,18 @@ function VisitCompletionGuide({
     hasActiveInvoice ||
     (completed &&
       closeoutQuery.data?.closeout?.chargeDisposition === "no_charge");
-  const reconciliationComplete =
-    Boolean(reconciliation.data) && reconciliation.data?.unresolvedCount === 0;
+  const sentToCashier = ["pending", "held", "paid"].includes(posHandoffState ?? "");
+  const reconciliationComplete = posMode
+    ? sentToCashier
+    : Boolean(reconciliation.data) && reconciliation.data?.unresolvedCount === 0;
   const handoffComplete = closeoutStatus === "clinical_finalized" || completed;
   const stateReady =
     Boolean(closeoutQuery.data) &&
     !closeoutQuery.error &&
     Boolean(invoicesQuery.data) &&
     !invoicesQuery.error &&
-    Boolean(reconciliation.data) &&
-    !reconciliation.error;
+    posReady &&
+    (posMode || (Boolean(reconciliation.data) && !reconciliation.error));
   const action = getVisitCompletionAction({
     appointmentStatus,
     hasPatient: Boolean(patientId),
@@ -1071,13 +1083,15 @@ function VisitCompletionGuide({
     hasActiveInvoice,
     unresolvedWorkCount: reconciliation.data?.unresolvedCount,
     canCreateSoap: canCreateSoap(role),
-    canManageBilling: canManageBilling(role),
+    canManageBilling: canManageBilling(role) || (posMode && role === "veterinarian"),
     canManageVisit: canManageVisit(role),
+    posMode,
+    posHandoffState,
   });
   const steps = [
     { label: "Clinical record", complete: clinicalRecordComplete },
     { label: "Visit charges", complete: billingComplete },
-    { label: "Reconcile work", complete: reconciliationComplete },
+    { label: posMode ? "Sent to cashier" : "Reconcile work", complete: reconciliationComplete },
     { label: "Owner handoff", complete: handoffComplete },
     { label: "Checkout", complete: completed },
   ];
@@ -1261,8 +1275,16 @@ function VisitCloseout({
   const [documentationExceptionReason, setDocumentationExceptionReason] =
     useState("");
   const [chargeDisposition, setChargeDisposition] = useState<
-    "" | "paid" | "accounts_receivable" | "no_charge"
+    "" | "paid" | "accounts_receivable" | "no_charge" | "pos_cashier"
   >("");
+  const { posMode } = usePosMode();
+  const posHandoffState = usePosHandoffState(activeInvoice?.id);
+  const posSent = ["pending", "held", "paid"].includes(posHandoffState ?? "");
+  useEffect(() => {
+    if (posMode && posSent && chargeDisposition === "") {
+      setChargeDisposition("pos_cashier");
+    }
+  }, [posMode, posSent, chargeDisposition]);
   const [noChargeReason, setNoChargeReason] = useState("");
   const [invoiceDueDate, setInvoiceDueDate] = useState("");
   const [handoffMethod, setHandoffMethod] = useState<
@@ -1890,7 +1912,11 @@ function VisitCloseout({
                 : null,
         ].filter((action): action is string => Boolean(action))
       : [
-          !chargeDisposition ? "Resolve billing disposition" : null,
+          !chargeDisposition
+            ? posMode
+              ? "Send the visit to the cashier"
+              : "Resolve billing disposition"
+            : null,
           !handoffMethod ? "Record the owner handoff method" : null,
         ].filter((action): action is string => Boolean(action));
 
@@ -2389,6 +2415,8 @@ function VisitCloseout({
           <OperationalCloseoutForm
             activeInvoice={activeInvoice}
             canWaiveCharges={canManageBilling(role)}
+            posMode={posMode}
+            posSent={posSent}
             chargeDisposition={chargeDisposition}
             setChargeDisposition={setChargeDisposition}
             invoiceDueDate={invoiceDueDate}
@@ -3173,6 +3201,8 @@ function FollowUpResolutionPanel({
 function OperationalCloseoutForm({
   activeInvoice,
   canWaiveCharges,
+  posMode,
+  posSent,
   chargeDisposition,
   setChargeDisposition,
   invoiceDueDate,
@@ -3197,9 +3227,11 @@ function OperationalCloseoutForm({
     dueDate: Date | string | null;
   } | null;
   canWaiveCharges: boolean;
-  chargeDisposition: "" | "paid" | "accounts_receivable" | "no_charge";
+  posMode: boolean;
+  posSent: boolean;
+  chargeDisposition: "" | "paid" | "accounts_receivable" | "no_charge" | "pos_cashier";
   setChargeDisposition: (
-    value: "" | "paid" | "accounts_receivable" | "no_charge",
+    value: "" | "paid" | "accounts_receivable" | "no_charge" | "pos_cashier",
   ) => void;
   invoiceDueDate: string;
   setInvoiceDueDate: (value: string) => void;
@@ -3238,6 +3270,7 @@ function OperationalCloseoutForm({
   const noChargeReady =
     canWaiveCharges && (!activeInvoice || zeroDollarInvoiceReady);
   const selectedDispositionReady =
+    (chargeDisposition === "pos_cashier" && posMode && posSent) ||
     (chargeDisposition === "paid" && paidReady) ||
     (chargeDisposition === "accounts_receivable" && accountsReceivableReady) ||
     (chargeDisposition === "no_charge" &&
@@ -3274,15 +3307,23 @@ function OperationalCloseoutForm({
             className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">Choose...</option>
-            <option value="paid" disabled={!paidReady}>
-              Invoice fully paid{paidReady ? "" : " — not ready"}
-            </option>
-            <option
-              value="accounts_receivable"
-              disabled={!accountsReceivableReady}
-            >
-              Pay later — present with due date
-            </option>
+            {posMode ? (
+              <option value="pos_cashier" disabled={!posSent}>
+                Sent to the cashier{posSent ? "" : " — send the charges first"}
+              </option>
+            ) : (
+              <>
+                <option value="paid" disabled={!paidReady}>
+                  Invoice fully paid{paidReady ? "" : " — not ready"}
+                </option>
+                <option
+                  value="accounts_receivable"
+                  disabled={!accountsReceivableReady}
+                >
+                  Pay later — present with due date
+                </option>
+              </>
+            )}
             <option value="no_charge" disabled={!noChargeReady}>
               {!canWaiveCharges
                 ? "No charge — admin or front desk only"
@@ -3355,7 +3396,11 @@ function OperationalCloseoutForm({
           {activeInvoice.itemCount} line
           {activeInvoice.itemCount === 1 ? "" : "s"}, and a balance of{" "}
           {formatCurrency(activeInvoice.balanceDueCents / 100)}.{" "}
-          {paidReady
+          {posMode
+            ? posSent
+              ? "Sent to the cashier; payment is taken in iPos. "
+              : "Send the charges to the cashier before checkout. "
+            : paidReady
             ? "Ready for paid checkout. "
             : zeroDollarInvoiceReady
               ? "Ready for no-charge checkout; the $0 invoice will be finalized without recording a payment. "
@@ -3762,6 +3807,17 @@ function VisitWorkReconciliation({
   );
 }
 
+function posSendLines(
+  invoice: RouterOutputs["billing"]["getInvoice"] | undefined,
+  info: (itemId?: string | null) => { requiresServiceCharge: boolean } | null,
+) {
+  return (invoice?.items ?? []).map((item) => ({
+    id: item.id,
+    description: item.description,
+    requiresServiceCharge: info(item.itemId)?.requiresServiceCharge ?? false,
+  }));
+}
+
 function ChargeCapture({
   appointmentId,
   clientId,
@@ -3824,12 +3880,25 @@ function ChargeCapture({
       invoiceStateReady &&
       (!activeInvoice || (activeInvoiceIsDraft && invoiceDetailReady)),
   });
+  // Vetline iPos: when the integration is on, doctors charge from the iPos
+  // price list only (SPEC §4.6). iPos stock is shown read-only.
+  const posQuery = trpc.posIntegration.chargeCatalog.useQuery(undefined, {
+    enabled: canManage,
+    staleTime: 60 * 1000,
+  });
+  const posReady = posQuery.isSuccess;
+  const posMode = posQuery.data?.enabled === true;
+  const posMeta = posQuery.data?.enabled ? posQuery.data.meta : null;
+  const posInfo = (itemId?: string | null) =>
+    itemId && posMeta ? (posMeta[itemId] ?? null) : null;
   const productsQuery = trpc.billing.searchProducts.useInfiniteQuery(
     { limit: 50, search: productSearch.trim() || undefined },
     {
       getNextPageParam: (page) => page.nextCursor,
       retry: false,
       enabled:
+        posReady &&
+        !posMode &&
         canManage &&
         configReady &&
         invoiceStateReady &&
@@ -3875,13 +3944,24 @@ function ChargeCapture({
   ]);
 
   const catalog = useMemo(() => {
-    const services = (servicesQuery.data ?? []).map((service) => ({
+    const posStockText = (serviceId: string): string | null => {
+      const info = posMeta?.[serviceId];
+      if (!info || info.stock === null) return null;
+      return info.stock > 0
+        ? `${info.stock}${info.unit ? ` ${info.unit}` : ""} in stock at iPos`
+        : "out of stock at iPos";
+    };
+    const services = (servicesQuery.data ?? [])
+      .filter((service) => !posMode || service.externalSource === "ipos4")
+      .map((service) => ({
       id: `service:${service.id}`,
       itemId: service.id,
       itemType: "service" as const,
       name: service.name,
       code: service.code,
-      category: ["Service", service.category].filter(Boolean).join(" · "),
+      category: posMode
+        ? [service.category, posStockText(service.id)].filter(Boolean).join(" · ")
+        : ["Service", service.category].filter(Boolean).join(" · "),
       defaultPrice: service.defaultPrice,
       taxable: service.taxable,
       inventoryTracked: null as boolean | null,
@@ -3951,10 +4031,20 @@ function ChargeCapture({
         sourcePrescriptionId: undefined as string | undefined,
         sourceDispenseChargeId: undefined as string | undefined,
       }));
-    return [...prescriptionCharges, ...services, ...products];
-  }, [linkedPrescriptions, productsQuery.data, servicesQuery.data, selectedProduct]);
+    return posMode
+      ? services
+      : [...prescriptionCharges, ...services, ...products];
+  }, [
+    linkedPrescriptions,
+    productsQuery.data,
+    servicesQuery.data,
+    selectedProduct,
+    posMode,
+    posMeta,
+  ]);
 
   const selected = catalog.find((entry) => entry.id === selectedCatalogId);
+  const selectedPosInfo = posInfo(selected?.itemId);
   const readyVisitPrescriptionCharges = catalog.filter(
     (entry) =>
       entry.sourceDispenseChargeId &&
@@ -4160,6 +4250,20 @@ function ChargeCapture({
             Charge capture is locked because invoice state could not be
             confirmed. Refresh before creating charges.
           </div>
+        ) : posMode && activeInvoice && !activeInvoiceIsDraft ? (
+          <PosSendPanel
+            invoiceId={activeInvoice.id}
+            isDraft={false}
+            lines={[]}
+            formatMoney={(v) =>
+              formatCurrency(
+                v,
+                configQuery.data?.currency ?? "usd",
+                configQuery.data?.country ?? "US",
+              )
+            }
+            disabled
+          />
         ) : activeInvoice && !activeInvoiceIsDraft ? (
           <div className="rounded-md border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
             This visit invoice is already {activeInvoice.status}. Open it from
@@ -4197,7 +4301,7 @@ function ChargeCapture({
             Unable to load the charge catalog. Refresh before creating an
             invoice.
           </div>
-        ) : servicesQuery.isLoading ? (
+        ) : servicesQuery.isLoading || posQuery.isLoading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading services and products...
@@ -4266,7 +4370,7 @@ function ChargeCapture({
                 </div>
               </div>
             ) : null}
-            {prescriptionChargesNeedingUnitReview.length > 0 ? (
+            {!posMode && prescriptionChargesNeedingUnitReview.length > 0 ? (
               <div
                 className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
                 role="alert"
@@ -4345,6 +4449,17 @@ function ChargeCapture({
                 Quantity exceeds available inventory.
               </p>
             ) : null}
+            {selectedPosInfo?.stock != null && quantity > selectedPosInfo.stock ? (
+              <p
+                role="status"
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-100"
+              >
+                iPos shows only {selectedPosInfo.stock}
+                {selectedPosInfo.unit ? ` ${selectedPosInfo.unit}` : ""} in stock
+                for this item. You can still add it, but the cashier may not be
+                able to complete the sale until the stock is corrected.
+              </p>
+            ) : null}
 
             {items.length === 0 ? (
               <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
@@ -4365,6 +4480,21 @@ function ChargeCapture({
                         {item.itemType} ·{" "}
                         {item.taxable ? "Taxable" : "Not taxable"}
                       </p>
+                      {posInfo(item.itemId)?.priceEditable ? (
+                        <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+                          The cashier sets the final price for this item. Enter
+                          the amount you suggest.
+                        </p>
+                      ) : null}
+                      {(() => {
+                        const info = posInfo(item.itemId);
+                        return info?.stock != null && item.quantity > info.stock ? (
+                          <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+                            Only {info.stock}
+                            {info.unit ? ` ${info.unit}` : ""} in stock at iPos.
+                          </p>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -4475,10 +4605,21 @@ function ChargeCapture({
                 : "Create visit invoice"}
             </Button>
             <p className="text-xs text-muted-foreground">
-              {activeInvoiceIsDraft
-                ? "Unsourced product stock is restored and re-deducted atomically when draft charges change. Visit-prescription stock was already dispensed and is not moved twice."
-                : "This creates a draft linked to the appointment. Product stock is deducted atomically; visit prescriptions retain their original dispensation."}
+              {posMode
+                ? "Prices come from iPos. When you send this visit to the cashier, the cashier can still adjust lines and the final price before taking payment."
+                : activeInvoiceIsDraft
+                  ? "Unsourced product stock is restored and re-deducted atomically when draft charges change. Visit-prescription stock was already dispensed and is not moved twice."
+                  : "This creates a draft linked to the appointment. Product stock is deducted atomically; visit prescriptions retain their original dispensation."}
             </p>
+            {posMode && activeInvoice && activeInvoiceIsDraft ? (
+              <PosSendPanel
+                invoiceId={activeInvoice.id}
+                isDraft
+                lines={posSendLines(invoiceDetailQuery.data, posInfo)}
+                formatMoney={fmt}
+                disabled={hasUnsavedCharges || items.length === 0}
+              />
+            ) : null}
           </div>
         )}
       </CardContent>
