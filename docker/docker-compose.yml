@@ -6,7 +6,7 @@ services:
     # default credentials below are never reachable from the network. The web
     # container reaches Postgres over the compose network.
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: openpims
       POSTGRES_PASSWORD: openpims
