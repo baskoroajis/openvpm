@@ -35,7 +35,12 @@ type SidebarProps = {
   width?: "fixed" | "full";
 };
 
-const HIDDEN_WITH_POS = ["/controlled-substances"];
+const HIDDEN_WITH_POS = [
+  "/controlled-substances",
+  "/lab-results",
+  "/inbox",
+  "/migration-archive",
+];
 
 export function Sidebar({
   className,
