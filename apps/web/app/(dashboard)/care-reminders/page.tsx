@@ -25,6 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/common/empty-state";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 type ReminderStatusFilter = "open" | "completed" | "dismissed";
 type ReminderDueFilter = "all" | "overdue" | "upcoming";
@@ -58,6 +59,7 @@ function displayDate(value: string): string {
 }
 
 export default function CareRemindersPage() {
+  const { t } = useLocale();
   const { data: session } = useSession();
   const utils = trpc.useUtils();
   const [status, setStatus] = useState<ReminderStatusFilter>("open");
@@ -93,7 +95,9 @@ export default function CareRemindersPage() {
     onSuccess: async (_, variables) => {
       await utils.careReminders.list.invalidate();
       toast.success(
-        variables.completed ? "Reminder completed" : "Reminder reopened",
+        variables.completed
+          ? t("page.careReminders.toast.completed")
+          : t("page.careReminders.toast.reopened"),
       );
     },
     onError: (error) => toast.error(error.message),
@@ -106,8 +110,12 @@ export default function CareRemindersPage() {
       await utils.careReminders.list.invalidate();
       toast.success(
         variables.dismissed
-          ? `${variables.items.length} invalid reminder${variables.items.length === 1 ? "" : "s"} dismissed`
-          : "Reminder restored",
+          ? `${variables.items.length} ${t(
+              variables.items.length === 1
+                ? "page.careReminders.toast.dismissedSingular"
+                : "page.careReminders.toast.dismissedPlural",
+            )} ${t("page.careReminders.toast.dismissedSuffix")}`
+          : t("page.careReminders.toast.restored"),
       );
     },
     onError: (error) => toast.error(error.message),
@@ -117,7 +125,11 @@ export default function CareRemindersPage() {
       outreachRequestId.current = null;
       setOutreachTarget(null);
       toast.success(
-        `Care reminder sent by ${variables.channel === "sms" ? "text" : "email"} and recorded in the inbox`,
+        `${t("page.careReminders.toast.sentPrefix")} ${
+          variables.channel === "sms"
+            ? t("page.careReminders.outreach.sendText")
+            : t("page.careReminders.outreach.sendEmail")
+        } ${t("page.careReminders.toast.sentSuffix")}`,
       );
       utils.communications.listConversations.invalidate();
     },
@@ -144,7 +156,7 @@ export default function CareRemindersPage() {
       setStatus("open");
       setDue("all");
       await utils.careReminders.list.invalidate();
-      toast.success("Care reminder added");
+      toast.success(t("page.careReminders.toast.added"));
     },
     onError: (error) => toast.error(error.message),
   });
@@ -158,7 +170,7 @@ export default function CareRemindersPage() {
   if (query.isLoading) {
     return (
       <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-5 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading care reminders...
+        <Loader2 className="h-4 w-4 animate-spin" /> {t("page.careReminders.loading")}
       </div>
     );
   }
@@ -167,11 +179,11 @@ export default function CareRemindersPage() {
     return (
       <EmptyState
         icon={AlertTriangle}
-        title="Could not load care reminders"
+        title={t("page.careReminders.loadError.title")}
         description={
-          query.error?.message ?? "The reminder queue returned no data."
+          query.error?.message ?? t("page.careReminders.loadError.fallback")
         }
-        action={{ label: "Retry", onClick: () => query.refetch() }}
+        action={{ label: t("page.careReminders.retry"), onClick: () => query.refetch() }}
       />
     );
   }
@@ -187,10 +199,17 @@ export default function CareRemindersPage() {
         )) &&
     !sendOutreach.isPending;
   const outreachSubject = outreachTarget
-    ? `Care Reminder for ${outreachTarget.patientName}`
+    ? t("page.careReminders.outreach.subjectTemplate").replace(
+        "{patient}",
+        outreachTarget.patientName,
+      )
     : "";
   const outreachContent = outreachTarget
-    ? `Hello ${outreachTarget.clientName},\n\nThis is a reminder from our veterinary team about ${outreachTarget.patientName}: ${outreachTarget.title}. The reminder date is ${displayDate(outreachTarget.dueDate)}. Please contact us if you have questions or would like to schedule.`
+    ? t("page.careReminders.outreach.contentTemplate")
+        .replace("{client}", outreachTarget.clientName)
+        .replace("{patient}", outreachTarget.patientName)
+        .replace("{title}", outreachTarget.title)
+        .replace("{date}", displayDate(outreachTarget.dueDate))
     : "";
 
   function openOutreach(item: (typeof items)[number]) {
@@ -217,23 +236,21 @@ export default function CareRemindersPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Care reminders</h2>
+          <h2 className="font-heading text-xl font-semibold">{t("page.careReminders.heading")}</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Internal follow-up work for each patient. This queue never sends an
-            email or text automatically; client outreach remains a separate,
-            deliberate action with its own consent checks.
+            {t("page.careReminders.subheading")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
-            <Link href="/recalls">Vaccination recalls</Link>
+            <Link href="/recalls">{t("page.careReminders.linkVaccinationRecalls")}</Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href="/schedule">Appointment reminders</Link>
+            <Link href="/schedule">{t("page.careReminders.linkAppointmentReminders")}</Link>
           </Button>
           {manageable ? (
             <Button className="gap-2" onClick={() => setShowCreate(true)}>
-              <Plus className="h-4 w-4" /> Add reminder
+              <Plus className="h-4 w-4" /> {t("page.careReminders.addReminder")}
             </Button>
           ) : null}
         </div>
@@ -243,16 +260,15 @@ export default function CareRemindersPage() {
         <Card>
           <CardHeader className="flex-row items-start justify-between space-y-0">
             <div>
-              <CardTitle>Add an internal reminder</CardTitle>
+              <CardTitle>{t("page.careReminders.create.title")}</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Choose an active patient. Saving adds clinic work only and does
-                not contact the client.
+                {t("page.careReminders.create.subtitle")}
               </p>
             </div>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Close reminder form"
+              aria-label={t("page.careReminders.create.closeAria")}
               onClick={() => setShowCreate(false)}
             >
               <X className="h-4 w-4" />
@@ -277,7 +293,7 @@ export default function CareRemindersPage() {
                   className="text-sm font-medium"
                   htmlFor="care-reminder-patient"
                 >
-                  Patient
+                  {t("page.careReminders.create.patientLabel")}
                 </label>
                 {selectedPatient ? (
                   <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
@@ -298,7 +314,7 @@ export default function CareRemindersPage() {
                         setPatientQuery("");
                       }}
                     >
-                      Change
+                      {t("page.careReminders.create.change")}
                     </Button>
                   </div>
                 ) : (
@@ -307,12 +323,12 @@ export default function CareRemindersPage() {
                       id="care-reminder-patient"
                       value={patientQuery}
                       onChange={(event) => setPatientQuery(event.target.value)}
-                      placeholder="Search active patients or owners"
+                      placeholder={t("page.careReminders.create.searchPlaceholder")}
                       autoComplete="off"
                     />
                     {patientSearch.isFetching ? (
                       <p className="text-xs text-muted-foreground">
-                        Searching...
+                        {t("page.careReminders.create.searching")}
                       </p>
                     ) : null}
                     {patientSearch.data?.length ? (
@@ -332,7 +348,8 @@ export default function CareRemindersPage() {
                                     patient.clientLastName,
                                   ]
                                     .filter(Boolean)
-                                    .join(" ") || "Client",
+                                    .join(" ") ||
+                                  t("page.careReminders.create.defaultClientName"),
                               })
                             }
                           >
@@ -356,7 +373,7 @@ export default function CareRemindersPage() {
                   className="text-sm font-medium"
                   htmlFor="care-reminder-title"
                 >
-                  Reminder
+                  {t("page.careReminders.create.titleLabel")}
                 </label>
                 <Input
                   id="care-reminder-title"
@@ -371,7 +388,7 @@ export default function CareRemindersPage() {
                   className="text-sm font-medium"
                   htmlFor="care-reminder-date"
                 >
-                  Due date
+                  {t("page.careReminders.create.dueDateLabel")}
                 </label>
                 <Input
                   id="care-reminder-date"
@@ -386,7 +403,7 @@ export default function CareRemindersPage() {
                   className="text-sm font-medium"
                   htmlFor="care-reminder-notes"
                 >
-                  Notes (optional)
+                  {t("page.careReminders.create.notesLabel")}
                 </label>
                 <Textarea
                   id="care-reminder-notes"
@@ -401,7 +418,7 @@ export default function CareRemindersPage() {
                   variant="outline"
                   onClick={() => setShowCreate(false)}
                 >
-                  Cancel
+                  {t("page.careReminders.create.cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -415,7 +432,7 @@ export default function CareRemindersPage() {
                   {create.isPending ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   ) : null}
-                  Save reminder
+                  {t("page.careReminders.create.save")}
                 </Button>
               </div>
             </form>
@@ -427,16 +444,15 @@ export default function CareRemindersPage() {
         <Card>
           <CardHeader className="flex-row items-start justify-between space-y-0">
             <div>
-              <CardTitle>Dismiss invalid reminders</CardTitle>
+              <CardTitle>{t("page.careReminders.dismiss.title")}</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                {selectedItems.length} selected. They will leave the active
-                queue but remain in an auditable dismissed view.
+                {selectedItems.length} {t("page.careReminders.dismiss.selectedSuffix")}
               </p>
             </div>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Close dismissal form"
+              aria-label={t("page.careReminders.dismiss.closeAria")}
               onClick={() => setShowDismiss(false)}
             >
               <X className="h-4 w-4" />
@@ -459,14 +475,14 @@ export default function CareRemindersPage() {
               }}
             >
               <label className="block space-y-2 text-sm font-medium">
-                Why are these reminders invalid?
+                {t("page.careReminders.dismiss.reasonLabel")}
                 <Textarea
                   value={dismissalReason}
                   onChange={(event) => setDismissalReason(event.target.value)}
                   minLength={3}
                   maxLength={500}
                   required
-                  placeholder="For example: duplicate reminders from an import"
+                  placeholder={t("page.careReminders.dismiss.reasonPlaceholder")}
                 />
               </label>
               <div className="flex justify-end gap-2">
@@ -475,7 +491,7 @@ export default function CareRemindersPage() {
                   variant="outline"
                   onClick={() => setShowDismiss(false)}
                 >
-                  Cancel
+                  {t("page.careReminders.dismiss.cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -489,7 +505,7 @@ export default function CareRemindersPage() {
                   ) : (
                     <Trash2 className="mr-2 h-4 w-4" />
                   )}
-                  Dismiss {selectedItems.length}
+                  {t("page.careReminders.dismiss.action")} {selectedItems.length}
                 </Button>
               </div>
             </form>
@@ -501,17 +517,15 @@ export default function CareRemindersPage() {
         <Card>
           <CardHeader className="flex-row items-start justify-between space-y-0">
             <div>
-              <CardTitle>Contact {outreachTarget.clientName}</CardTitle>
+              <CardTitle>{t("page.careReminders.outreach.contactPrefix")} {outreachTarget.clientName}</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Sending is deliberate and separate from completing the internal
-                reminder. Email suppression, SMS consent, sender, and quiet-hour
-                protections are applied before delivery.
+                {t("page.careReminders.outreach.subtitle")}
               </p>
             </div>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Close outreach composer"
+              aria-label={t("page.careReminders.outreach.closeAria")}
               onClick={() => {
                 outreachRequestId.current = null;
                 setOutreachTarget(null);
@@ -546,7 +560,7 @@ export default function CareRemindersPage() {
                   }}
                 >
                   <Mail className="mr-2 h-4 w-4" />
-                  Email
+                  {t("page.careReminders.outreach.email")}
                 </Button>
                 <Button
                   type="button"
@@ -562,34 +576,31 @@ export default function CareRemindersPage() {
                   }}
                 >
                   <MessageSquare className="mr-2 h-4 w-4" />
-                  Text
+                  {t("page.careReminders.outreach.text")}
                 </Button>
               </div>
               {!outreachTarget.clientEmail &&
               (!outreachTarget.clientPhone ||
                 !outreachTarget.clientSmsConsent) ? (
                 <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-                  This client has no deliverable email and no SMS-consented
-                  phone number. Update the client record before sending
-                  outreach.
+                  {t("page.careReminders.outreach.noChannelWarning")}
                 </p>
               ) : null}
               {outreachChannel === "email" ? (
                 <div className="space-y-2 text-sm font-medium">
-                  <p>Subject</p>
+                  <p>{t("page.careReminders.outreach.subjectLabel")}</p>
                   <div className="rounded-md border border-border bg-muted/30 px-3 py-2 font-normal">
                     {outreachSubject}
                   </div>
                 </div>
               ) : null}
               <div className="space-y-2 text-sm font-medium">
-                <p>Template preview</p>
+                <p>{t("page.careReminders.outreach.templatePreviewLabel")}</p>
                 <div className="min-h-36 whitespace-pre-wrap rounded-md border border-border bg-muted/30 px-3 py-2 font-normal">
                   {outreachContent}
                 </div>
                 <p className="text-xs font-normal text-muted-foreground">
-                  Reminder wording is generated server-side and cannot be
-                  changed into free-form external email.
+                  {t("page.careReminders.outreach.templateNote")}
                 </p>
               </div>
               <div className="flex justify-end">
@@ -599,7 +610,10 @@ export default function CareRemindersPage() {
                   ) : (
                     <Send className="mr-2 h-4 w-4" />
                   )}
-                  Send {outreachChannel === "sms" ? "text" : "email"}
+                  {t("page.careReminders.outreach.send")}{" "}
+                  {outreachChannel === "sms"
+                    ? t("page.careReminders.outreach.sendText")
+                    : t("page.careReminders.outreach.sendEmail")}
                 </Button>
               </div>
             </form>
@@ -608,19 +622,18 @@ export default function CareRemindersPage() {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Open" value={counts.open} icon={BellRing} />
-        <Metric label="Due or overdue" value={counts.overdue} icon={Clock3} />
-        <Metric label="Upcoming" value={counts.upcoming} icon={CheckCircle2} />
-        <Metric label="Dismissed" value={counts.dismissed} icon={Trash2} />
+        <Metric label={t("page.careReminders.metric.open")} value={counts.open} icon={BellRing} />
+        <Metric label={t("page.careReminders.metric.dueOrOverdue")} value={counts.overdue} icon={Clock3} />
+        <Metric label={t("page.careReminders.metric.upcoming")} value={counts.upcoming} icon={CheckCircle2} />
+        <Metric label={t("page.careReminders.metric.dismissed")} value={counts.dismissed} icon={Trash2} />
       </div>
 
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
           <div>
-            <CardTitle>Patient follow-up queue</CardTitle>
+            <CardTitle>{t("page.careReminders.queue.title")}</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              Due dates use the practice day. Imported tasks retain source
-              identity so retrying a migration cannot duplicate them.
+              {t("page.careReminders.queue.subtitle")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -629,7 +642,7 @@ export default function CareRemindersPage() {
               variant={status === "open" ? "default" : "outline"}
               onClick={() => setStatus("open")}
             >
-              Open
+              {t("page.careReminders.filter.open")}
             </Button>
             <Button
               size="sm"
@@ -639,7 +652,7 @@ export default function CareRemindersPage() {
                 setDue("all");
               }}
             >
-              Completed
+              {t("page.careReminders.filter.completed")}
             </Button>
             <Button
               size="sm"
@@ -649,7 +662,7 @@ export default function CareRemindersPage() {
                 setDue("all");
               }}
             >
-              Dismissed
+              {t("page.careReminders.filter.dismissed")}
             </Button>
             {status === "open" ? (
               <>
@@ -661,7 +674,7 @@ export default function CareRemindersPage() {
                     onClick={() => setDue(value)}
                     className="capitalize"
                   >
-                    {value}
+                    {t(`page.careReminders.due.${value}`)}
                   </Button>
                 ))}
               </>
@@ -673,8 +686,12 @@ export default function CareRemindersPage() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 p-3">
               <span className="text-sm text-muted-foreground">
                 {selectedIds.size === 0
-                  ? "Select up to 100 invalid reminders to dismiss them safely."
-                  : `${selectedIds.size} reminder${selectedIds.size === 1 ? "" : "s"} selected`}
+                  ? t("page.careReminders.selectUpTo")
+                  : `${selectedIds.size} ${t(
+                      selectedIds.size === 1
+                        ? "page.careReminders.selectedCountSingular"
+                        : "page.careReminders.selectedCountPlural",
+                    )}`}
               </span>
               <Button
                 size="sm"
@@ -683,7 +700,7 @@ export default function CareRemindersPage() {
                 onClick={() => setShowDismiss(true)}
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Dismiss selected
+                {t("page.careReminders.dismissSelected")}
               </Button>
             </div>
           ) : null}
@@ -696,20 +713,20 @@ export default function CareRemindersPage() {
                     ? CheckCircle2
                     : Trash2
               }
-              title={
+              title={t(
                 status === "open"
-                  ? "No reminders in this view"
+                  ? "page.careReminders.empty.openTitle"
                   : status === "completed"
-                    ? "No completed reminders"
-                    : "No dismissed reminders"
-              }
-              description={
+                    ? "page.careReminders.empty.completedTitle"
+                    : "page.careReminders.empty.dismissedTitle",
+              )}
+              description={t(
                 status === "open"
-                  ? "Try another due-date filter, or add a reminder from a patient record."
+                  ? "page.careReminders.empty.openDescription"
                   : status === "completed"
-                    ? "Completed care reminders will remain available here for review."
-                    : "Invalid reminders dismissed from the active queue will remain available here for audit and restoration."
-              }
+                    ? "page.careReminders.empty.completedDescription"
+                    : "page.careReminders.empty.dismissedDescription",
+              )}
             />
           ) : (
             <div className="overflow-x-auto">
@@ -720,7 +737,7 @@ export default function CareRemindersPage() {
                       <th className="w-10 py-3 pr-3 font-medium">
                         <input
                           type="checkbox"
-                          aria-label="Select all reminders"
+                          aria-label={t("page.careReminders.table.selectAllAria")}
                           checked={
                             items.length > 0 &&
                             selectedIds.size ===
@@ -741,11 +758,11 @@ export default function CareRemindersPage() {
                         />
                       </th>
                     ) : null}
-                    <th className="py-3 pr-4 font-medium">Due</th>
-                    <th className="py-3 pr-4 font-medium">Patient / client</th>
-                    <th className="py-3 pr-4 font-medium">Reminder</th>
-                    <th className="py-3 pr-4 font-medium">Source</th>
-                    <th className="py-3 text-right font-medium">Action</th>
+                    <th className="py-3 pr-4 font-medium">{t("page.careReminders.table.due")}</th>
+                    <th className="py-3 pr-4 font-medium">{t("page.careReminders.table.patientClient")}</th>
+                    <th className="py-3 pr-4 font-medium">{t("page.careReminders.table.reminder")}</th>
+                    <th className="py-3 pr-4 font-medium">{t("page.careReminders.table.source")}</th>
+                    <th className="py-3 text-right font-medium">{t("page.careReminders.table.action")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -761,7 +778,9 @@ export default function CareRemindersPage() {
                           <td className="py-4 pr-3">
                             <input
                               type="checkbox"
-                              aria-label={`Select ${item.title} for ${item.patientName}`}
+                              aria-label={t("page.careReminders.table.selectAria")
+                                .replace("{title}", item.title)
+                                .replace("{patient}", item.patientName)}
                               checked={selectedIds.has(item.id)}
                               disabled={
                                 !selectedIds.has(item.id) &&
@@ -789,7 +808,7 @@ export default function CareRemindersPage() {
                           </span>
                           {overdue ? (
                             <p className="mt-1 text-xs text-destructive">
-                              Due or overdue
+                              {t("page.careReminders.dueOrOverdueBadge")}
                             </p>
                           ) : null}
                         </td>
@@ -823,11 +842,11 @@ export default function CareRemindersPage() {
                           item.dismissalReason ? (
                             <div className="mt-2 rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
                               <span className="font-medium text-foreground">
-                                Dismissed:
+                                {t("page.careReminders.dismissedLabel")}
                               </span>{" "}
                               {item.dismissalReason}
                               <span className="mt-1 block">
-                                {item.dismissedByName ?? "Unknown staff member"}
+                                {item.dismissedByName ?? t("page.careReminders.unknownStaff")}
                                 {item.dismissedAt
                                   ? ` • ${item.dismissedAt.toLocaleString()}`
                                   : ""}
@@ -839,7 +858,7 @@ export default function CareRemindersPage() {
                           <Badge
                             variant={item.imported ? "secondary" : "outline"}
                           >
-                            {item.imported ? "Imported" : "OpenVPM"}
+                            {item.imported ? t("page.careReminders.sourceImported") : "OpenVPM"}
                           </Badge>
                         </td>
                         <td className="py-4 text-right">
@@ -864,7 +883,7 @@ export default function CareRemindersPage() {
                                   }
                                 >
                                   <RotateCcw className="mr-2 h-4 w-4" />
-                                  Restore
+                                  {t("page.careReminders.restore")}
                                 </Button>
                               ) : (
                                 <Button
@@ -885,8 +904,8 @@ export default function CareRemindersPage() {
                                   }
                                 >
                                   {item.status === "open"
-                                    ? "Complete"
-                                    : "Reopen"}
+                                    ? t("page.careReminders.complete")
+                                    : t("page.careReminders.reopen")}
                                 </Button>
                               )}
                               {item.status === "open" &&
@@ -897,13 +916,13 @@ export default function CareRemindersPage() {
                                   onClick={() => openOutreach(item)}
                                 >
                                   <Send className="mr-2 h-4 w-4" />
-                                  Contact client
+                                  {t("page.careReminders.contactClient")}
                                 </Button>
                               ) : null}
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground">
-                              Read only
+                              {t("page.careReminders.readOnly")}
                             </span>
                           )}
                         </td>

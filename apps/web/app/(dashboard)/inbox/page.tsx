@@ -42,6 +42,7 @@ import {
 } from "@/lib/communications/policy";
 import { communicationStatusLabel } from "@/lib/communications/status";
 import { toast } from "sonner";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 type FilterTab = "all" | "unread" | "sent";
 type Channel = "phone" | "sms" | "email" | "portal";
@@ -97,11 +98,11 @@ const channelIcons: Record<Channel, React.ElementType> = {
   portal: Globe,
 };
 
-const channelLabels: Record<Channel, string> = {
-  phone: "Phone",
-  sms: "SMS",
-  email: "Email",
-  portal: "Portal",
+const channelLabelKeys: Record<Channel, string> = {
+  phone: "page.inbox.channel.phone",
+  sms: "page.inbox.channel.sms",
+  email: "page.inbox.channel.email",
+  portal: "page.inbox.channel.portal",
 };
 
 function dateInputDayNumber(value: string): number | null {
@@ -130,7 +131,8 @@ function formatInboxDate(date: Date, timeZone?: string | null): string {
 
 function relativeTime(
   date: Date | string | null,
-  timeZone?: string | null,
+  timeZone: string | null | undefined,
+  t: (key: string) => string,
 ): string {
   if (!date) return "";
   const now = new Date();
@@ -138,10 +140,10 @@ function relativeTime(
   if (Number.isNaN(d.getTime())) return "";
   const diffMs = now.getTime() - d.getTime();
   const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return "Just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 1) return t("page.inbox.justNow");
+  if (diffMin < 60) return t("page.inbox.minutesAgo").replace("{n}", String(diffMin));
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return t("page.inbox.hoursAgo").replace("{n}", String(diffHr));
   const todayDay = dateInputDayNumber(
     formatDateInputForTimeZone(now, timeZone),
   );
@@ -152,8 +154,8 @@ function relativeTime(
     todayDay !== null && messageDay !== null
       ? todayDay - messageDay
       : Math.floor(diffHr / 24);
-  if (diffDay === 1) return "Yesterday";
-  if (diffDay < 7) return `${diffDay}d ago`;
+  if (diffDay === 1) return t("page.inbox.yesterday");
+  if (diffDay < 7) return t("page.inbox.daysAgo").replace("{n}", String(diffDay));
   return formatInboxDate(d, timeZone);
 }
 
@@ -175,6 +177,7 @@ function canMutateInboxRole(role?: string | null): boolean {
 }
 
 export default function InboxPage() {
+  const { t } = useLocale();
   const { data: session } = useSession();
   const [filter, setFilter] = useState<FilterTab>("all");
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
@@ -306,7 +309,7 @@ export default function InboxPage() {
   const createMutation = trpc.communications.create.useMutation({
     onSuccess: () => {
       externalComposeRequest.current = null;
-      toast.success("Message sent");
+      toast.success(t("page.inbox.messageSent"));
       utils.communications.listConversations.invalidate();
       if (selectedClientId) {
         utils.communications.getByClient.invalidate({
@@ -410,7 +413,12 @@ export default function InboxPage() {
           kind: "unmatched",
           id: `unmatched:${item.id}`,
           communicationId: item.id,
-          clientName: `Unmatched ${channelLabels[item.channel as Channel] ?? "Message"}`,
+          clientName: t("page.inbox.unmatchedChannel").replace(
+            "{channel}",
+            item.channel in channelLabelKeys
+              ? t(channelLabelKeys[item.channel as Channel])
+              : t("page.inbox.message"),
+          ),
           latest: item,
           unreadCount,
         };
@@ -423,12 +431,12 @@ export default function InboxPage() {
         clientName:
           item.clientFirstName && item.clientLastName
             ? `${item.clientFirstName} ${item.clientLastName}`
-            : "Unknown Client",
+            : t("page.inbox.unknownClient"),
         latest: item,
         unreadCount,
       };
     });
-  }, [commsData]);
+  }, [commsData, t]);
 
   const selectedGroup = useMemo(
     () =>
@@ -444,15 +452,17 @@ export default function InboxPage() {
   const assignedToMe = Boolean(assignedTo && assignedTo === currentUserId);
   const assignmentLabel = assignedTo
     ? assignedToMe
-      ? "Assigned to you"
-      : `Assigned to ${assignedToName ?? "staff"}`
-    : "Unassigned";
+      ? t("page.inbox.assignedToYou")
+      : t("page.inbox.assignedTo").replace("{name}", assignedToName ?? "staff")
+    : t("page.inbox.unassigned");
   const SelectedUnmatchedIcon = selectedUnmatched
     ? (channelIcons[selectedUnmatched.channel as Channel] ?? MessageSquare)
     : MessageSquare;
   const selectedUnmatchedChannel = selectedUnmatched
-    ? (channelLabels[selectedUnmatched.channel as Channel] ?? "Message")
-    : "Message";
+    ? selectedUnmatched.channel in channelLabelKeys
+      ? t(channelLabelKeys[selectedUnmatched.channel as Channel])
+      : t("page.inbox.message")
+    : t("page.inbox.message");
 
   function handleSelectClient(
     clientId: string,
@@ -486,8 +496,8 @@ export default function InboxPage() {
     if (smsComposeBlocked) {
       toast.error(
         smsStatusUnavailable
-          ? "Unable to check texting setup"
-          : (smsSummary?.title ?? "Checking texting setup"),
+          ? t("page.inbox.unableToCheckTexting")
+          : (smsSummary?.title ?? t("page.inbox.checkingTextingSetup")),
       );
       return;
     }
@@ -547,7 +557,7 @@ export default function InboxPage() {
       },
       {
         onSuccess: () => {
-          toast.success("Message linked to client");
+          toast.success(t("page.inbox.messageLinkedToClient"));
           setSelectedUnmatched(null);
           setSelectedClientId(client.id);
           setSelectedClientName(clientName);
@@ -557,10 +567,10 @@ export default function InboxPage() {
     );
   }
 
-  const filterTabs: { key: FilterTab; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "unread", label: "Unread" },
-    { key: "sent", label: "Sent" },
+  const filterTabs: { key: FilterTab; labelKey: string }[] = [
+    { key: "all", labelKey: "page.inbox.filter.all" },
+    { key: "unread", labelKey: "page.inbox.filter.unread" },
+    { key: "sent", labelKey: "page.inbox.filter.sent" },
   ];
 
   return (
@@ -568,13 +578,13 @@ export default function InboxPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Inbox</h2>
-          <p className="text-sm text-muted-foreground">Client communications</p>
+          <h2 className="font-heading text-xl font-semibold">{t("page.inbox.heading")}</h2>
+          <p className="text-sm text-muted-foreground">{t("page.inbox.subheading")}</p>
         </div>
         {canMutateInbox ? (
           <Button onClick={handleNewMessage} className="gap-2">
             <Plus className="h-4 w-4" />
-            New Message
+            {t("page.inbox.newMessage")}
           </Button>
         ) : null}
       </div>
@@ -588,12 +598,12 @@ export default function InboxPage() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-heading text-base font-semibold text-destructive">
-                  Unable to check texting setup
+                  {t("page.inbox.unableToCheckTexting")}
                 </h3>
-                <Badge variant="destructive">SMS status unavailable</Badge>
+                <Badge variant="destructive">{t("page.inbox.smsStatusBadge")}</Badge>
               </div>
               <p className="mt-1 text-sm text-destructive/80">
-                Retry before staff send SMS conversations from the shared inbox.
+                {t("page.inbox.smsStatusErrorDescription")}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
@@ -601,13 +611,13 @@ export default function InboxPage() {
                   variant="outline"
                   onClick={() => void refetchMessagingStatus()}
                 >
-                  Retry
+                  {t("page.inbox.retry")}
                 </Button>
               </div>
             </div>
             <button
               type="button"
-              aria-label="Dismiss SMS status warning"
+              aria-label={t("page.inbox.dismissSmsStatusWarning")}
               onClick={() => setSmsBannerDismissed(true)}
               className="h-8 w-8 shrink-0 rounded-md text-destructive/70 transition-colors hover:bg-destructive/10 hover:text-destructive"
             >
@@ -642,14 +652,14 @@ export default function InboxPage() {
                   </Button>
                 ) : (
                   <p className="text-xs font-medium text-muted-foreground">
-                    Ask an administrator to manage texting.
+                    {t("page.inbox.askAdminTexting")}
                   </p>
                 )}
               </div>
             </div>
             <button
               type="button"
-              aria-label="Dismiss SMS setup prompt"
+              aria-label={t("page.inbox.dismissSmsSetupPrompt")}
               onClick={() => setSmsBannerDismissed(true)}
               className="h-8 w-8 shrink-0 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
@@ -685,7 +695,7 @@ export default function InboxPage() {
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {tab.label}
+                {t(tab.labelKey)}
               </button>
             ))}
           </div>
@@ -695,18 +705,18 @@ export default function InboxPage() {
             {inboxListError || inboxListMissing ? (
               <div className="m-4 rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
                 {inboxListError?.message ??
-                  "Unable to load inbox messages. Please retry."}
+                  t("page.inbox.listLoadError")}
               </div>
             ) : inboxListLoading ? (
               <div className="flex items-center justify-center gap-2 p-4 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Loading messages...
+                {t("page.inbox.loadingMessages")}
               </div>
             ) : conversationGroups.length === 0 ? (
               <EmptyState
                 className="border-0 bg-transparent p-8"
                 icon={InboxIcon}
-                title="No messages yet"
+                title={t("page.inbox.noMessagesYet")}
               />
             ) : (
               conversationGroups.map((group) => {
@@ -721,7 +731,7 @@ export default function InboxPage() {
                 const preview =
                   group.latest.subject ||
                   group.latest.content?.slice(0, 60) ||
-                  "No content";
+                  t("page.inbox.noContent");
 
                 return (
                   <button
@@ -766,6 +776,7 @@ export default function InboxPage() {
                               {relativeTime(
                                 group.latest.createdAt,
                                 inboxTimeZone,
+                                t,
                               )}
                             </span>
                           </div>
@@ -777,15 +788,16 @@ export default function InboxPage() {
                         </p>
                         {group.kind === "unmatched" ? (
                           <p className="mt-1 text-[11px] font-medium text-amber-700">
-                            Needs client match
+                            {t("page.inbox.needsClientMatch")}
                           </p>
                         ) : group.latest.assignedTo ? (
                           <p className="mt-1 text-[11px] font-medium text-muted-foreground">
                             {group.latest.assignedTo === currentUserId
-                              ? "Assigned to you"
-                              : `Assigned to ${
-                                  group.latest.assignedToName ?? "staff"
-                                }`}
+                              ? t("page.inbox.assignedToYou")
+                              : t("page.inbox.assignedTo").replace(
+                                  "{name}",
+                                  group.latest.assignedToName ?? "staff",
+                                )}
                           </p>
                         ) : null}
                       </div>
@@ -817,18 +829,18 @@ export default function InboxPage() {
               className="flex items-center gap-1.5 border-b border-border px-4 py-2 text-sm text-muted-foreground hover:text-foreground md:hidden"
             >
               <ArrowLeft className="h-4 w-4" />
-              Back to conversations
+              {t("page.inbox.backToConversations")}
             </button>
           )}
           {newMessageMode && canMutateInbox ? (
             /* New message - client search */
             <div className="flex-1 flex flex-col">
               <div className="p-4 border-b border-border">
-                <h3 className="font-medium text-sm mb-2">New Message</h3>
+                <h3 className="font-medium text-sm mb-2">{t("page.inbox.newMessage")}</h3>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search clients..."
+                    placeholder={t("page.inbox.searchClientsPlaceholder")}
                     value={newClientSearch}
                     maxLength={CLIENT_SEARCH_MAX_LENGTH}
                     onChange={(e) => setNewClientSearch(e.target.value)}
@@ -840,12 +852,12 @@ export default function InboxPage() {
                 {searchError || searchMissing ? (
                   <div className="m-2 rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
                     {searchError?.message ??
-                      "Unable to search clients. Please retry."}
+                      t("page.inbox.searchClientsError")}
                   </div>
                 ) : searchLoading ? (
                   <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching clients...
+                    {t("page.inbox.searchingClients")}
                   </div>
                 ) : searchResults && searchResults.length > 0 ? (
                   searchResults.map((client) => (
@@ -863,7 +875,7 @@ export default function InboxPage() {
                         {client.firstName} {client.lastName}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {client.email || client.phone || "No contact info"}
+                        {client.email || client.phone || t("page.inbox.noContactInfo")}
                       </div>
                     </button>
                   ))
@@ -871,13 +883,13 @@ export default function InboxPage() {
                   <EmptyState
                     className="border-0 bg-transparent py-8"
                     icon={Search}
-                    title="No clients found"
+                    title={t("page.inbox.noClientsFound")}
                   />
                 ) : (
                   <EmptyState
                     className="border-0 bg-transparent py-8"
                     icon={Search}
-                    title="Type to search for a client"
+                    title={t("page.inbox.typeToSearchClient")}
                   />
                 )}
               </div>
@@ -897,10 +909,10 @@ export default function InboxPage() {
                   </div>
                   <div className="min-w-0">
                     <h3 className="truncate font-medium text-sm">
-                      Unmatched inbound message
+                      {t("page.inbox.unmatchedInboundTitle")}
                     </h3>
                     <Badge variant="secondary" className="mt-1">
-                      Needs client
+                      {t("page.inbox.needsClientBadge")}
                     </Badge>
                   </div>
                 </div>
@@ -924,7 +936,7 @@ export default function InboxPage() {
                     ) : null}
 
                     <p className="text-sm whitespace-pre-wrap">
-                      {selectedUnmatched.content || "No content"}
+                      {selectedUnmatched.content || t("page.inbox.noContent")}
                     </p>
 
                     <div className="flex items-center gap-1 mt-1 text-muted-foreground">
@@ -933,6 +945,7 @@ export default function InboxPage() {
                         {relativeTime(
                           selectedUnmatched.createdAt,
                           inboxTimeZone,
+                          t,
                         )}
                       </span>
                       {selectedUnmatched.status ? (
@@ -948,9 +961,9 @@ export default function InboxPage() {
               <div className="border-t border-border p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h4 className="text-sm font-medium">Link to client</h4>
+                    <h4 className="text-sm font-medium">{t("page.inbox.linkToClient")}</h4>
                     <p className="text-xs text-muted-foreground">
-                      Search by name, email, or phone.
+                      {t("page.inbox.searchByNameEmailPhone")}
                     </p>
                   </div>
                 </div>
@@ -960,7 +973,7 @@ export default function InboxPage() {
                     <div className="relative">
                       <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
-                        placeholder="Search clients..."
+                        placeholder={t("page.inbox.searchClientsPlaceholder")}
                         value={linkClientSearch}
                         maxLength={CLIENT_SEARCH_MAX_LENGTH}
                         onChange={(e) => setLinkClientSearch(e.target.value)}
@@ -972,12 +985,12 @@ export default function InboxPage() {
                       {linkClientError || linkClientMissing ? (
                         <div className="m-2 rounded-lg border border-destructive bg-destructive/10 p-3 text-sm text-destructive">
                           {linkClientError?.message ??
-                            "Unable to search clients. Please retry."}
+                            t("page.inbox.searchClientsError")}
                         </div>
                       ) : linkClientLoading ? (
                         <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Searching clients...
+                          {t("page.inbox.searchingClients")}
                         </div>
                       ) : linkClientResults && linkClientResults.length > 0 ? (
                         linkClientResults.map((client) => (
@@ -994,7 +1007,7 @@ export default function InboxPage() {
                               <div className="truncate text-xs text-muted-foreground">
                                 {client.email ||
                                   client.phone ||
-                                  "No contact info"}
+                                  t("page.inbox.noContactInfo")}
                               </div>
                             </div>
                             <UserPlus className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -1004,20 +1017,20 @@ export default function InboxPage() {
                         <EmptyState
                           className="border-0 bg-transparent py-6"
                           icon={Search}
-                          title="No clients found"
+                          title={t("page.inbox.noClientsFound")}
                         />
                       ) : (
                         <EmptyState
                           className="border-0 bg-transparent py-6"
                           icon={Search}
-                          title="Type to search for a client"
+                          title={t("page.inbox.typeToSearchClient")}
                         />
                       )}
                     </div>
                   </>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Viewer access cannot link inbox messages.
+                    {t("page.inbox.viewerCannotLink")}
                   </p>
                 )}
               </div>
@@ -1059,7 +1072,7 @@ export default function InboxPage() {
                     ) : (
                       <UserCheck className="h-3.5 w-3.5" />
                     )}
-                    {assignedToMe ? "Unassign" : "Assign to me"}
+                    {assignedToMe ? t("page.inbox.unassign") : t("page.inbox.assignToMe")}
                   </Button>
                 ) : null}
               </div>
@@ -1069,12 +1082,12 @@ export default function InboxPage() {
                 {timelineDisplayError || timelineDisplayMissing ? (
                   <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
                     {timelineDisplayError?.message ??
-                      "Unable to load conversation messages. Please retry."}
+                      t("page.inbox.timelineLoadError")}
                   </div>
                 ) : timelineDisplayLoading ? (
                   <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading messages...
+                    {t("page.inbox.loadingMessages")}
                   </div>
                 ) : timeline && timeline.length > 0 ? (
                   [...timeline].reverse().map((msg) => {
@@ -1114,7 +1127,7 @@ export default function InboxPage() {
                             )}
                             <Icon className="h-3 w-3" />
                             <span className="text-[10px] uppercase font-medium">
-                              {channelLabels[msg.channel as Channel]}
+                              {t(channelLabelKeys[msg.channel as Channel])}
                             </span>
                           </div>
 
@@ -1145,7 +1158,7 @@ export default function InboxPage() {
                           >
                             <Clock className="h-2.5 w-2.5" />
                             <span className="text-[10px]">
-                              {relativeTime(msg.createdAt, inboxTimeZone)}
+                              {relativeTime(msg.createdAt, inboxTimeZone, t)}
                             </span>
                             {statusLabel ? (
                               <span className="text-[10px] ml-1 capitalize">
@@ -1161,7 +1174,7 @@ export default function InboxPage() {
                   <EmptyState
                     className="border-0 bg-transparent py-8"
                     icon={MessageSquare}
-                    title="No messages with this client yet"
+                    title={t("page.inbox.noMessagesWithClient")}
                   />
                 )}
               </div>
@@ -1176,13 +1189,13 @@ export default function InboxPage() {
                     }
                     className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
                   >
-                    <option value="sms">SMS</option>
-                    <option value="portal">Portal</option>
+                    <option value="sms">{t(channelLabelKeys.sms)}</option>
+                    <option value="portal">{t(channelLabelKeys.portal)}</option>
                   </select>
 
                   {composeChannel === "email" && (
                     <Input
-                      placeholder="Subject"
+                      placeholder={t("page.inbox.subjectPlaceholder")}
                       value={composeSubject}
                       onChange={(e) => setComposeSubject(e.target.value)}
                       maxLength={COMMUNICATION_SUBJECT_MAX_LENGTH}
@@ -1194,7 +1207,7 @@ export default function InboxPage() {
 
                 <div className="flex gap-2">
                   <textarea
-                    placeholder="Type a message..."
+                    placeholder={t("page.inbox.messagePlaceholder")}
                     value={composeContent}
                     onChange={(e) => setComposeContent(e.target.value)}
                     maxLength={composeContentMaxLength}
@@ -1209,18 +1222,16 @@ export default function InboxPage() {
                     className="self-end gap-1"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    Send
+                    {t("page.inbox.send")}
                   </Button>
                 </div>
                 {smsStatusUnavailable ? (
                   <p className="text-xs text-muted-foreground">
-                    Unable to check texting setup. Retry from the inbox banner
-                    before sending SMS.
+                    {t("page.inbox.smsUnavailableFooterNote")}
                   </p>
                 ) : composeChannel === "portal" ? (
                   <p className="text-xs text-muted-foreground">
-                    Portal messages are visible to the client in their portal
-                    message thread and replies return to this inbox.
+                    {t("page.inbox.portalFooterNote")}
                   </p>
                 ) : smsComposeBlocked && smsSummary ? (
                   <p className="text-xs text-muted-foreground">
@@ -1228,12 +1239,11 @@ export default function InboxPage() {
                   </p>
                 ) : smsComposeBlocked ? (
                   <p className="text-xs text-muted-foreground">
-                    Checking texting setup before SMS can be sent.
+                    {t("page.inbox.checkingTextingFooterNote")}
                   </p>
                 ) : composeChannel === "sms" ? (
                   <p className="text-xs text-muted-foreground">
-                    Service messages only: appointments, care updates, and
-                    replies. Marketing or promotional texting is not supported.
+                    {t("page.inbox.smsFooterNote")}
                   </p>
                 ) : null}
               </div>
@@ -1244,8 +1254,8 @@ export default function InboxPage() {
               <EmptyState
                 className="border-0 bg-transparent"
                 icon={MessageSquare}
-                title="Select a conversation"
-                description="Pick a conversation from the list to read and reply."
+                title={t("page.inbox.selectConversationTitle")}
+                description={t("page.inbox.selectConversationDescription")}
               />
             </div>
           ) : (
@@ -1254,16 +1264,16 @@ export default function InboxPage() {
               <EmptyState
                 className="border-0 bg-transparent"
                 icon={InboxIcon}
-                title="No messages yet"
+                title={t("page.inbox.noMessagesYet")}
                 description={
                   canMutateInbox
-                    ? "Send your first message to a client."
-                    : "No client communications to review yet."
+                    ? t("page.inbox.emptySendFirst")
+                    : t("page.inbox.emptyNoReview")
                 }
                 action={
                   canMutateInbox
                     ? {
-                        label: "New message",
+                        label: t("page.inbox.newMessage"),
                         onClick: handleNewMessage,
                         icon: Plus,
                       }

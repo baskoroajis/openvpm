@@ -46,9 +46,11 @@ import {
   ScribePlanNotice,
 } from "@/components/scribe/recorder-parts";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 export default function ScribePage() {
   const router = useRouter();
+  const { t } = useLocale();
   const { data: session, status } = useSession();
 
   if (status === "loading") {
@@ -56,7 +58,7 @@ export default function ScribePage() {
       <div className="mx-auto max-w-3xl rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Checking Scribe access...
+          {t("page.scribe.checkingAccess")}
         </div>
       </div>
     );
@@ -67,10 +69,10 @@ export default function ScribePage() {
       <div className="mx-auto max-w-3xl">
         <EmptyState
           icon={NotebookPen}
-          title="Scribe is not available"
-          description="Scribe is open to administrators and veterinarians where it has been switched on."
+          title={t("page.scribe.unavailable.title")}
+          description={t("page.scribe.unavailable.description")}
           action={{
-            label: "Back to dashboard",
+            label: t("page.scribe.backToDashboard"),
             onClick: () => router.push("/"),
           }}
         />
@@ -83,6 +85,7 @@ export default function ScribePage() {
 
 function ScribeWorkspace() {
   const router = useRouter();
+  const { t } = useLocale();
   const utils = trpc.useUtils();
   const availability = trpc.scribe.availability.useQuery(undefined, {
     retry: false,
@@ -99,7 +102,7 @@ function ScribeWorkspace() {
       <div className="mx-auto max-w-3xl rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Loading Scribe...
+          {t("page.scribe.loading")}
         </div>
       </div>
     );
@@ -110,14 +113,14 @@ function ScribeWorkspace() {
       <div className="mx-auto max-w-3xl">
         <EmptyState
           icon={NotebookPen}
-          title="Scribe is not available"
+          title={t("page.scribe.unavailable.title")}
           description={
             availability.error
-              ? "We could not check Scribe for this clinic. Reload the page to try again."
-              : "Scribe is open to administrators and veterinarians where it has been switched on."
+              ? t("page.scribe.unavailable.errorDescription")
+              : t("page.scribe.unavailable.description")
           }
           action={{
-            label: "Back to dashboard",
+            label: t("page.scribe.backToDashboard"),
             onClick: () => router.push("/"),
           }}
         />
@@ -135,14 +138,10 @@ function ScribeWorkspace() {
           <div className="space-y-3">
             <div>
               <h1 className="font-heading text-lg font-semibold">
-                Scribe is off for this clinic
+                {t("page.scribe.off.title")}
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Scribe listens to a visit and drafts a SOAP note from what was
-                said. The recording and its transcript are sent to the
-                clinic&apos;s AI provider to write the draft. OpenVPM does not
-                keep the recording, nothing is saved to a chart, and the
-                clinician reviews every note before using it.
+                {t("page.scribe.off.description")}
               </p>
             </div>
             {canManage ? (
@@ -153,11 +152,11 @@ function ScribeWorkspace() {
                 {setEnabled.isPending ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : null}
-                Turn on Scribe for this clinic
+                {t("page.scribe.off.turnOn")}
               </Button>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Ask a clinic administrator to turn it on.
+                {t("page.scribe.off.askAdmin")}
               </p>
             )}
           </div>
@@ -176,14 +175,14 @@ function ScribeWorkspace() {
       />
       {canManage ? (
         <p className="text-xs text-muted-foreground">
-          Scribe is on for this clinic.{" "}
+          {t("page.scribe.onNotice")}{" "}
           <button
             type="button"
             className="underline underline-offset-2 hover:text-foreground disabled:opacity-50"
             onClick={() => setEnabled.mutate({ enabled: false })}
             disabled={setEnabled.isPending}
           >
-            Turn it off
+            {t("page.scribe.turnOff")}
           </button>
         </p>
       ) : null}
@@ -209,6 +208,7 @@ function ScribeTool({
   aiBlocked: { needsCard: boolean; message: string } | null;
   canManage: boolean;
 }) {
+  const { t } = useLocale();
   const [patientName, setPatientName] = useState("");
   const [species, setSpecies] = useState("");
   const [transcript, setTranscript] = useState("");
@@ -279,7 +279,7 @@ function ScribeTool({
   const copiedFullNote = copiedNote !== null && draft !== null && copiedNote === formatScribeNote(draft);
   useUnsavedChangesGuard(
     recorder.busy || ((transcriptLength > 0 || draft !== null) && !copiedFullNote),
-    "This recording, transcript and note are not saved anywhere. Leave without copying them?",
+    t("page.scribe.unsavedWarning"),
   );
 
   const draftMutate = draftNote.mutate;
@@ -319,7 +319,7 @@ function ScribeTool({
     // A new draft replaces the note on screen, including the clinician's edits.
     if (
       edited &&
-      !window.confirm("Drafting again replaces the edits you made. Continue?")
+      !window.confirm(t("page.scribe.confirmRedraft"))
     ) {
       return;
     }
@@ -336,7 +336,7 @@ function ScribeTool({
       );
       return true;
     } catch {
-      toast.error("Could not copy. Select the text and copy it by hand.");
+      toast.error(t("page.scribe.copyError"));
       return false;
     }
   }
@@ -367,25 +367,23 @@ function ScribeTool({
       <div>
         <h1 className="font-heading text-xl font-semibold">Scribe</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Record the visit, or paste or type what was said. Scribe drafts a
-          SOAP note for you to check and copy into your records. Nothing here
-          is saved to a chart.
+          {t("page.scribe.subheading")}
         </p>
       </div>
 
       {!configured ? (
         <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          AI is not set up for this workspace yet, so Scribe cannot draft notes.
+          {t("page.scribe.notConfigured")}
         </div>
       ) : null}
 
       <section className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
-            label="Patient name"
+            label={t("page.scribe.patientNameLabel")}
             htmlFor="scribe-patient"
-            description="Optional"
+            description={t("page.scribe.optional")}
           >
             <Input
               id="scribe-patient"
@@ -396,9 +394,9 @@ function ScribeTool({
             />
           </FormField>
           <FormField
-            label="Species"
+            label={t("page.scribe.speciesLabel")}
             htmlFor="scribe-species"
-            description="Optional"
+            description={t("page.scribe.optional")}
           >
             <Input
               id="scribe-species"
@@ -417,7 +415,7 @@ function ScribeTool({
         ) : configured && canRecord ? (
           <div
             className="space-y-3 rounded-md border border-border p-4"
-            aria-label="Visit recording"
+            aria-label={t("page.scribe.recordingAriaLabel")}
           >
             {capturing ? (
               <>
@@ -436,23 +434,23 @@ function ScribeTool({
                     }}
                   >
                     <Square className="mr-2 h-4 w-4" />
-                    Stop and write note
+                    {t("page.scribe.stopAndWrite")}
                   </Button>
                   {recording && !recorder.interrupted ? (
                     <Button variant="outline" onClick={() => recorder.pause()}>
                       <Pause className="mr-2 h-4 w-4" />
-                      Pause
+                      {t("page.scribe.pause")}
                     </Button>
                   ) : (
                     <Button variant="outline" onClick={() => recorder.resume()}>
                       <Play className="mr-2 h-4 w-4" />
-                      Resume
+                      {t("page.scribe.resume")}
                     </Button>
                   )}
                 </div>
                 {remainingSeconds <= 300 ? (
                   <p className="text-xs text-muted-foreground">
-                    Recording stops by itself in{" "}
+                    {t("page.scribe.recordingStopsIn")}{" "}
                     {formatClock(Math.max(0, remainingSeconds))}.
                   </p>
                 ) : null}
@@ -471,7 +469,7 @@ function ScribeTool({
                 role="status"
               >
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Reading the audio file.
+                {t("page.scribe.readingAudio")}
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
@@ -484,7 +482,9 @@ function ScribeTool({
                   ) : (
                     <Mic className="mr-2 h-4 w-4" />
                   )}
-                  {transcriptLength > 0 ? "Record more" : "Record the visit"}
+                  {transcriptLength > 0
+                    ? t("page.scribe.recordMore")
+                    : t("page.scribe.recordVisit")}
                 </Button>
                 <Button
                   variant="outline"
@@ -492,7 +492,7 @@ function ScribeTool({
                   disabled={recorder.busy || draftNote.isPending}
                 >
                   <Upload className="mr-2 h-4 w-4" />
-                  Use an audio file
+                  {t("page.scribe.useAudioFile")}
                 </Button>
                 <input
                   ref={fileInputRef}
@@ -500,7 +500,7 @@ function ScribeTool({
                   accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.webm,.mp4"
                   className="sr-only"
                   tabIndex={-1}
-                  aria-label="Audio file of the visit"
+                  aria-label={t("page.scribe.audioFileAriaLabel")}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
@@ -511,7 +511,7 @@ function ScribeTool({
                   }}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Keep this tab open while you record.
+                  {t("page.scribe.keepTabOpen")}
                 </p>
               </div>
             )}
@@ -523,10 +523,13 @@ function ScribeTool({
               >
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 {capturing
-                  ? "Writing down what was said as you go."
+                  ? t("page.scribe.writingDown")
                   : recorder.pendingSegments > 1
-                    ? `Finishing the transcript: ${recorder.pendingSegments} parts to go.`
-                    : "Finishing the transcript."}
+                    ? t("page.scribe.finishingTranscriptCount").replace(
+                        "{n}",
+                        String(recorder.pendingSegments),
+                      )
+                    : t("page.scribe.finishingTranscript")}
               </p>
             ) : null}
             {recorder.failed ? (
@@ -535,20 +538,19 @@ function ScribeTool({
                 className="flex flex-wrap items-center gap-2 text-sm text-destructive"
               >
                 <span>
-                  Part of the recording could not be transcribed. It is kept on
-                  this page.
+                  {t("page.scribe.recordingFailed")}
                 </span>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => recorder.retry()}
                 >
-                  Try again
+                  {t("page.scribe.tryAgain")}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => {
               if (window.confirm(SCRIBE_SKIP_CONFIRM)) recorder.skip();
             }}>
-                  Skip this part
+                  {t("page.scribe.skipThisPart")}
                 </Button>
               </div>
             ) : null}
@@ -560,23 +562,27 @@ function ScribeTool({
           </div>
         ) : configured ? (
           <p className="text-sm text-muted-foreground">
-            Recording is not set up for this workspace. You can still paste or
-            type the visit below.
+            {t("page.scribe.recordingNotSetUp")}
           </p>
         ) : null}
 
         <FormField
-          label="Visit transcript"
+          label={t("page.scribe.transcriptLabel")}
           htmlFor="scribe-transcript"
           error={
             transcriptTooLong
-              ? `Shorten the transcript to ${SCRIBE_TRANSCRIPT_MAX_LENGTH.toLocaleString()} characters or fewer.`
+              ? t("page.scribe.shortenTranscript").replace(
+                  "{max}",
+                  SCRIBE_TRANSCRIPT_MAX_LENGTH.toLocaleString(),
+                )
               : null
           }
           description={
             recorder.busy
-              ? "You can edit this once the recording has been written down."
-              : `${transcriptLength.toLocaleString()} of ${SCRIBE_TRANSCRIPT_MAX_LENGTH.toLocaleString()} characters`
+              ? t("page.scribe.editOnceWritten")
+              : t("page.scribe.charCount")
+                  .replace("{count}", transcriptLength.toLocaleString())
+                  .replace("{max}", SCRIBE_TRANSCRIPT_MAX_LENGTH.toLocaleString())
           }
         >
           <Textarea
@@ -586,7 +592,7 @@ function ScribeTool({
             readOnly={recorder.busy}
             aria-invalid={transcriptTooLong}
             className="min-h-48"
-            placeholder="What the owner reported, what you found, and what you decided."
+            placeholder={t("page.scribe.transcriptPlaceholder")}
           />
         </FormField>
         {draftNote.error ? (
@@ -599,7 +605,9 @@ function ScribeTool({
             {draftNote.isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            {draft ? "Draft again" : "Draft note"}
+            {draft
+              ? t("page.scribe.draftAgainButton")
+              : t("page.scribe.draftNoteButton")}
           </Button>
           {transcriptLength > 0 || draft || recorder.busy ? (
             <Button
@@ -607,7 +615,7 @@ function ScribeTool({
               onClick={startOver}
               disabled={draftNote.isPending}
             >
-              Start over
+              {t("page.scribe.startOver")}
             </Button>
           ) : null}
         </div>
@@ -615,15 +623,14 @@ function ScribeTool({
 
       {draft ? (
         <section
-          aria-label="Draft note"
+          aria-label={t("page.scribe.draftTitle")}
           className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-heading text-lg font-semibold">Draft note</h2>
+              <h2 className="font-heading text-lg font-semibold">{t("page.scribe.draftTitle")}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Check every line before you use it. Scribe can miss or
-                misread what was said.
+                {t("page.scribe.draftSubtitle")}
               </p>
             </div>
             <Button
@@ -640,7 +647,7 @@ function ScribeTool({
               ) : (
                 <Copy className="mr-2 h-4 w-4" />
               )}
-              {copied === "all" ? "Copied" : "Copy full note"}
+              {copied === "all" ? t("page.scribe.copied") : t("page.scribe.copyFullNote")}
             </Button>
           </div>
           {SCRIBE_SECTIONS.map(({ key, label }) => (
@@ -657,14 +664,14 @@ function ScribeTool({
                   size="sm"
                   onClick={() => copy(key, draft[key].trim())}
                   disabled={draft[key].trim().length === 0}
-                  aria-label={`Copy ${label}`}
+                  aria-label={t("page.scribe.copyAria").replace("{label}", label)}
                 >
                   {copied === key ? (
                     <Check className="mr-1.5 h-3.5 w-3.5" />
                   ) : (
                     <Copy className="mr-1.5 h-3.5 w-3.5" />
                   )}
-                  {copied === key ? "Copied" : "Copy"}
+                  {copied === key ? t("page.scribe.copied") : t("page.scribe.copy")}
                 </Button>
               </div>
               <Textarea

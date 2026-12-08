@@ -16,27 +16,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TrialBadge } from "@/components/layout/trial-badge";
+import { useLocale } from "@/lib/i18n/locale-provider";
+import { NAV_LABEL_KEYS } from "@/lib/i18n/nav-label-keys";
+import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 
-const routeLabels: Record<string, string> = {
-  "/": "Dashboard",
-  "/patients": "Patients",
-  "/clients": "Clients",
-  "/schedule": "Schedule",
-  "/records": "Records",
-  "/lab-results": "Lab Inbox",
-  "/lab-reports": "Lab Inbox",
-  "/billing": "Billing",
-  "/inventory": "Inventory",
-  "/inbox": "Inbox",
-  "/recalls": "Vaccination Recalls",
-  "/care-reminders": "Care Reminders",
-  "/migration-archive": "Imported History",
-  "/whiteboard": "Whiteboard",
-  "/agent": "Agent",
-  "/scribe": "Scribe",
-  "/controlled-substances": "Controlled Substances",
-  "/reports": "Reports",
-  "/settings": "Settings",
+// /recalls gets its own, longer page title here, distinct from the
+// sidebar's shorter nav label — translated via "topbar.pageTitle.recalls"
+// instead of NAV_LABEL_KEYS["/recalls"].
+const PAGE_TITLE_OVERRIDE_KEYS: Record<string, string> = {
+  "/recalls": "topbar.pageTitle.recalls",
 };
 
 type UserRole =
@@ -53,27 +41,31 @@ type NewAction = {
   roles: UserRole[];
 };
 
-const NEW_ACTIONS: NewAction[] = [
+const NEW_ACTIONS: (NewAction & { labelKey: string })[] = [
   {
     label: "New Client",
+    labelKey: "topbar.newClient",
     href: "/clients/new",
     Icon: Users,
     roles: ["admin", "veterinarian", "technician", "front_desk"],
   },
   {
     label: "New Patient",
+    labelKey: "topbar.newPatient",
     href: "/patients/new",
     Icon: PawPrint,
     roles: ["admin", "veterinarian", "technician", "front_desk"],
   },
   {
     label: "New Appointment",
+    labelKey: "topbar.newAppointment",
     href: "/schedule",
     Icon: Calendar,
     roles: ["admin", "veterinarian", "front_desk"],
   },
   {
     label: "New Invoice",
+    labelKey: "topbar.newInvoice",
     href: "/billing/new",
     Icon: Receipt,
     roles: ["admin", "front_desk"],
@@ -89,7 +81,9 @@ export function TopBar({
 }) {
   const pathname = usePathname();
   const basePath = "/" + (pathname.split("/")[1] ?? "");
-  const label = routeLabels[basePath] ?? PRODUCT_NAME;
+  const { t } = useLocale();
+  const titleKey = PAGE_TITLE_OVERRIDE_KEYS[basePath] ?? NAV_LABEL_KEYS[basePath];
+  const label = titleKey ? t(titleKey) : PRODUCT_NAME;
   const { data: session } = useSession();
   const role = session?.user?.role as UserRole | undefined;
   const availableNewActions = role
@@ -146,7 +140,7 @@ export function TopBar({
           className="flex h-9 items-center gap-2 rounded-md border border-input bg-background px-2 text-sm text-muted-foreground transition-colors hover:bg-accent sm:w-64 sm:px-3 md:w-80"
         >
           <Search className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">Search...</span>
+          <span className="hidden sm:inline">{t("topbar.search")}</span>
           <kbd className="ml-auto hidden rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium md:inline">
             ⌘K
           </kbd>
@@ -162,31 +156,31 @@ export function TopBar({
               aria-expanded={newMenuOpen}
             >
               <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">New</span>
+              <span className="hidden sm:inline">{t("topbar.new")}</span>
             </Button>
             {newMenuOpen && (
               <div
                 role="menu"
                 className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-md border border-border bg-popover shadow-md"
               >
-                {availableNewActions.map(
-                  ({ label: actionLabel, href, Icon }) => (
-                    <Link
-                      key={href}
-                      href={href}
-                      role="menuitem"
-                      onClick={() => setNewMenuOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <Icon className="h-4 w-4 text-muted-foreground" />
-                      {actionLabel}
-                    </Link>
-                  ),
-                )}
+                {availableNewActions.map(({ labelKey, href, Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    role="menuitem"
+                    onClick={() => setNewMenuOpen(false)}
+                    className="flex items-center gap-2 px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <Icon className="h-4 w-4 text-muted-foreground" />
+                    {t(labelKey)}
+                  </Link>
+                ))}
               </div>
             )}
           </div>
         )}
+
+        <LocaleSwitcher />
       </div>
     </header>
   );

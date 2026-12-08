@@ -11,6 +11,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { filterVercelAnalyticsEvent } from "./analytics-privacy";
 import { createAppQueryClient } from "./query-client";
 import { trpc } from "./trpc";
+import { LocaleProvider } from "./i18n/locale-provider";
 
 export const ACTIVE_THEME = "light";
 
@@ -76,11 +77,13 @@ export function Providers({
             forcedTheme={ACTIVE_THEME}
             enableSystem={false}
           >
-            {children}
-            <Toaster richColors position="bottom-right" />
-            {analyticsEnabled ? (
-              <Analytics beforeSend={filterVercelAnalyticsEvent} />
-            ) : null}
+            <LocaleProvider>
+              {children}
+              <Toaster richColors position="bottom-right" />
+              {analyticsEnabled ? (
+                <Analytics beforeSend={filterVercelAnalyticsEvent} />
+              ) : null}
+            </LocaleProvider>
           </ThemeProvider>
         </SessionProvider>
       </QueryClientProvider>

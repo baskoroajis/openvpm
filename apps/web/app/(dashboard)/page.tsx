@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { formatCurrency } from "@/lib/locale/format";
 import { formatDateInputForTimeZone } from "@/lib/date-input";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 function DashboardChartsChunkLoading() {
   return (
@@ -105,29 +106,29 @@ function addDateInputDays(dateInput: string, days: number): string {
 const kpiConfig = [
   {
     key: "todayAppointments" as const,
-    label: "Today's Appointments",
-    description: "Scheduled for today",
+    labelKey: "page.dashboard.kpi.todayAppointments.label",
+    descriptionKey: "page.dashboard.kpi.todayAppointments.description",
     icon: Calendar,
     isCurrency: false,
   },
   {
     key: "patientsSeen" as const,
-    label: "Patients Seen Today",
-    description: "Checked out today",
+    labelKey: "page.dashboard.kpi.patientsSeen.label",
+    descriptionKey: "page.dashboard.kpi.patientsSeen.description",
     icon: PawPrint,
     isCurrency: false,
   },
   {
     key: "revenueMtd" as const,
-    label: "Net collections (MTD)",
-    description: "Payments less refunds this month",
+    labelKey: "page.dashboard.kpi.revenueMtd.label",
+    descriptionKey: "page.dashboard.kpi.revenueMtd.description",
     icon: DollarSign,
     isCurrency: true,
   },
   {
     key: "pendingInvoices" as const,
-    label: "Pending Invoices",
-    description: "Sent or overdue",
+    labelKey: "page.dashboard.kpi.pendingInvoices.label",
+    descriptionKey: "page.dashboard.kpi.pendingInvoices.description",
     icon: FileText,
     isCurrency: false,
   },
@@ -169,6 +170,7 @@ function AppointmentRowSkeleton() {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const stats = trpc.dashboard.getStats.useQuery();
   const charts = trpc.dashboard.getCharts.useQuery();
   const pendingFollowUps = trpc.encounters.listPendingFollowUps.useQuery();
@@ -270,8 +272,8 @@ export default function DashboardPage() {
       {/* KPI Cards */}
       {statsError || statsDisplayMissing ? (
         <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-          Unable to load dashboard metrics.
-          {statsError ? ` ${statsError.message}` : " Please retry."}
+          {t("page.dashboard.metricsError")}
+          {statsError ? ` ${statsError.message}` : ` ${t("page.dashboard.pleaseRetry")}`}
         </div>
       ) : isStatsLoading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -294,14 +296,14 @@ export default function DashboardPage() {
                     <Icon className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-sm text-muted-foreground">{kpi.label}</p>
+                    <p className="text-sm text-muted-foreground">{t(kpi.labelKey)}</p>
                     <p className="font-heading text-2xl font-bold">
                       {kpi.isCurrency ? fmtMoney(value) : String(value)}
                     </p>
                   </div>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {kpi.description}
+                  {t(kpi.descriptionKey)}
                 </p>
               </div>
             );
@@ -319,23 +321,22 @@ export default function DashboardPage() {
               id="pending-follow-ups-heading"
               className="font-heading text-lg font-semibold"
             >
-              Follow-up work queue
+              {t("page.dashboard.followUps.heading")}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Signed visit obligations that still need an owner.
+              {t("page.dashboard.followUps.subheading")}
             </p>
           </div>
           {pendingFollowUps.data?.length ? (
             <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-              {pendingFollowUps.data.length} open
+              {pendingFollowUps.data.length} {t("page.dashboard.followUps.openSuffix")}
             </span>
           ) : null}
         </div>
         <div className="space-y-2 p-4">
           {pendingFollowUps.error ? (
             <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-              Follow-up obligations could not be loaded. Refresh before ending
-              the shift.
+              {t("page.dashboard.followUps.loadError")}
             </div>
           ) : pendingFollowUps.isLoading ? (
             Array.from({ length: 2 }).map((_, index) => (
@@ -362,10 +363,10 @@ export default function DashboardPage() {
                         {followUp.patientName} · due {formatDueDate(dueDate)}
                       </p>
                       <p className="text-sm text-muted-foreground">
-                        Owner: {followUp.clientFirstName}{" "}
+                        {t("page.dashboard.followUps.owner")}: {followUp.clientFirstName}{" "}
                         {followUp.clientLastName}
                         {followUp.assigneeName
-                          ? ` · Assigned to ${followUp.assigneeName}`
+                          ? ` · ${t("page.dashboard.followUps.assignedTo")} ${followUp.assigneeName}`
                           : ""}
                       </p>
                       {followUp.followUpNotes ? (
@@ -379,7 +380,7 @@ export default function DashboardPage() {
                     href={`/encounters/${followUp.appointmentId}#visit-closeout`}
                     className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
                   >
-                    Resolve follow-up
+                    {t("page.dashboard.followUps.resolve")}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>
@@ -387,7 +388,7 @@ export default function DashboardPage() {
             })
           ) : (
             <p className="py-4 text-center text-sm text-muted-foreground">
-              No pending follow-up obligations.
+              {t("page.dashboard.followUps.empty")}
             </p>
           )}
         </div>
@@ -397,14 +398,14 @@ export default function DashboardPage() {
       <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-6 py-4">
           <h2 className="font-heading text-lg font-semibold">
-            Upcoming Appointments
+            {t("page.dashboard.upcoming.heading")}
           </h2>
         </div>
         <div className="space-y-2 p-4">
           {upcomingError || isUpcomingMissing ? (
             <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-              Unable to load upcoming appointments.
-              {upcomingError ? ` ${upcomingError.message}` : " Please retry."}
+              {t("page.dashboard.upcoming.loadError")}
+              {upcomingError ? ` ${upcomingError.message}` : ` ${t("page.dashboard.pleaseRetry")}`}
             </div>
           ) : isUpcomingLoading ? (
             Array.from({ length: 3 }).map((_, i) => (
@@ -414,10 +415,10 @@ export default function DashboardPage() {
             <EmptyState
               className="border-0 bg-transparent py-8"
               icon={Calendar}
-              title="No visits booked yet"
-              description="Book your first visit and it shows up here."
+              title={t("page.dashboard.upcoming.emptyTitle")}
+              description={t("page.dashboard.upcoming.emptyDescription")}
               action={{
-                label: "Book your first visit",
+                label: t("page.dashboard.upcoming.bookFirstVisit"),
                 onClick: () => router.push("/schedule"),
                 icon: CalendarPlus,
               }}
@@ -439,9 +440,9 @@ export default function DashboardPage() {
                         href={`/patients/${appt.patientId}`}
                         className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                       >
-                        {appt.patientName ?? "Open patient"}
+                        {appt.patientName ?? t("page.dashboard.upcoming.openPatient")}
                       </Link>
-                    ) : "Unknown Patient"}
+                    ) : t("page.dashboard.upcoming.unknownPatient")}
                     {appt.clientLastName && (
                       <span className="ml-1 font-normal text-muted-foreground">
                         ({appt.clientFirstName} {appt.clientLastName})
@@ -451,7 +452,9 @@ export default function DashboardPage() {
                   {appt.typeName && (
                     <p className="text-xs text-muted-foreground">
                       {appt.typeName}
-                      {appt.doctorName ? ` with ${appt.doctorName}` : ""}
+                      {appt.doctorName
+                        ? ` ${t("page.dashboard.upcoming.with")} ${appt.doctorName}`
+                        : ""}
                     </p>
                   )}
                 </div>
@@ -478,8 +481,8 @@ export default function DashboardPage() {
       {/* Charts */}
       {chartsError || chartsDisplayMissing ? (
         <div className="rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-          Unable to load dashboard charts.
-          {chartsError ? ` ${chartsError.message}` : " Please retry."}
+          {t("page.dashboard.charts.loadError")}
+          {chartsError ? ` ${chartsError.message}` : ` ${t("page.dashboard.pleaseRetry")}`}
         </div>
       ) : isChartsLoading ? (
         <>
@@ -495,8 +498,8 @@ export default function DashboardPage() {
       ) : chartData && !hasChartData ? (
         <EmptyState
           icon={TrendingUp}
-          title="Your charts show up once you start"
-          description="As you book visits and send bills, your trends and totals fill in here."
+          title={t("page.dashboard.charts.emptyTitle")}
+          description={t("page.dashboard.charts.emptyDescription")}
         />
       ) : chartData ? (
         <DashboardCharts

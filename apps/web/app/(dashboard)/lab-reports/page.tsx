@@ -21,15 +21,16 @@ import {
   selectManagedUploadFile,
   type ManagedUploadAttempt,
 } from "@/lib/managed-upload-attempt";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 type Report =
   inferRouterOutputs<AppRouter>["labReports"]["list"]["items"][number];
 
-const REPORT_STATES = {
-  unmatched: "Needs patient match",
-  matched: "Needs review",
-  reviewed: "Reviewed",
-  dismissed: "Dismissed",
+const REPORT_STATE_KEYS: Record<string, string> = {
+  unmatched: "page.labReports.state.unmatched",
+  matched: "page.labReports.state.matched",
+  reviewed: "page.labReports.state.reviewed",
+  dismissed: "page.labReports.state.dismissed",
 };
 
 function UploadReport({
@@ -41,6 +42,7 @@ function UploadReport({
   onDone: (reportId: string) => void;
   onCancel: () => void;
 }) {
+  const { t } = useLocale();
   const [attempt, setAttempt] = useState<ManagedUploadAttempt | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -49,9 +51,7 @@ function UploadReport({
   async function upload() {
     if (!attempt || inFlight.current) return;
     if (attempt.file.size > LAB_REPORT_MAX_BYTES) {
-      setError(
-        "Lab reports must be 4 MB or smaller. Download a smaller report from your lab portal.",
-      );
+      setError(t("page.labReports.sizeError"));
       return;
     }
     inFlight.current = true;
@@ -72,17 +72,17 @@ function UploadReport({
         throw new Error(
           data?.error ||
             (response.status === 413
-              ? "Lab reports must be 4 MB or smaller."
-              : "Import failed. Try again."),
+              ? t("page.labReports.sizeErrorShort")
+              : t("page.labReports.importFailed")),
         );
       if (!data?.reportId)
         throw new Error(
-          "Import outcome is unclear. Retry this upload to verify it.",
+          t("page.labReports.outcomeUnclear"),
         );
       toast.success(
         data.duplicate
-          ? "This PDF is already in the inbox. No duplicate report was added."
-          : "PDF uploaded. Confirm the patient next.",
+          ? t("page.labReports.duplicateToast")
+          : t("page.labReports.uploadedToast"),
       );
       setAttempt(null);
       if (fileInput.current) fileInput.current.value = "";
@@ -91,7 +91,7 @@ function UploadReport({
       setError(
         error instanceof Error
           ? error.message
-          : "Connection interrupted. Retry this upload.",
+          : t("page.labReports.connectionInterrupted"),
       );
     } finally {
       inFlight.current = false;
@@ -102,23 +102,22 @@ function UploadReport({
     <Card id="import-report">
       <CardHeader>
         <CardTitle className="text-lg">
-          {previous ? "Upload revised PDF" : "Upload a lab PDF"}
+          {previous ? t("page.labReports.uploadRevisedTitle") : t("page.labReports.uploadNewTitle")}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Choose the original report from your lab portal. You’ll confirm the
-          patient before review.
+          {t("page.labReports.uploadDescription")}
         </p>
         {previous ? (
           <p className="break-words text-sm">
-            Revises: <strong>{previous.fileName}</strong>. Both versions will
-            remain available; the new version needs its own patient match and
-            review.
+            {t("page.labReports.revises").split("{fileName}")[0]}
+            <strong>{previous.fileName}</strong>
+            {t("page.labReports.revises").split("{fileName}")[1]}
           </p>
         ) : null}
         <label className="block text-sm font-medium">
-          Report PDF (up to 4 MB)
+          {t("page.labReports.pdfFieldLabel")}
           <Input
             ref={fileInput}
             autoFocus
@@ -135,10 +134,10 @@ function UploadReport({
         </label>
         <div className="flex flex-wrap gap-2">
           <Button onClick={upload} disabled={!attempt || busy}>
-            {busy ? "Uploading…" : error ? "Retry upload" : "Upload PDF"}
+            {busy ? t("page.labReports.uploading") : error ? t("page.labReports.retryUpload") : t("page.labReports.uploadPdf")}
           </Button>
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("page.labReports.cancel")}
           </Button>
         </div>
         {error ? (
@@ -166,6 +165,7 @@ function ReportCard({
   detailHref: (id: string) => string;
   expanded: boolean;
 }) {
+  const { t } = useLocale();
   const utils = trpc.useUtils();
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<{ id: string; label: string } | null>(
@@ -206,7 +206,7 @@ function ReportCard({
         utils.labReports.list.invalidate(),
         utils.labReports.history.invalidate(),
       ]);
-      toast.success("Report updated");
+      toast.success(t("page.labReports.reportUpdated"));
     },
   });
   function save(
@@ -237,29 +237,29 @@ function ReportCard({
           <Badge
             variant={report.state === "reviewed" ? "secondary" : "outline"}
           >
-            {REPORT_STATES[report.state]}
+            {t(REPORT_STATE_KEYS[report.state])}
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Imported {new Date(report.receivedAt).toLocaleString()}
+          {t("page.labReports.imported").replace("{date}", new Date(report.receivedAt).toLocaleString())}
           {report.patientName
             ? ` · ${report.patientName} · ${report.ownerFirstName ?? ""} ${report.ownerLastName ?? ""}`
             : ""}
         </p>
         {report.supersedesId ? (
           <p className="text-sm">
-            Revised report ·{" "}
+            {t("page.labReports.revisedReport")}{" "}
             <Link className="underline" href={detailHref(report.supersedesId)}>
-              Previous version
+              {t("page.labReports.previousVersion")}
             </Link>
           </p>
         ) : null}
         {report.revisionIds.length ? (
           <p className="text-sm font-medium">
-            A newer report was imported.{" "}
+            {t("page.labReports.newerImported")}{" "}
             {report.revisionIds.map((id) => (
               <Link key={id} className="mr-2 underline" href={detailHref(id)}>
-                Open revision
+                {t("page.labReports.openRevision")}
               </Link>
             ))}
           </p>
@@ -271,39 +271,38 @@ function ReportCard({
             <Button asChild size="sm">
               <Link href={detailHref(report.id)}>
                 {canManage && report.state === "unmatched"
-                  ? "Match patient"
+                  ? t("page.labReports.matchPatient")
                   : canReview && report.state === "matched"
-                    ? "Review report"
-                    : "View report"}
+                    ? t("page.labReports.reviewReport")
+                    : t("page.labReports.viewReport")}
               </Link>
             </Button>
           ) : null}
           <Button asChild variant="outline" size="sm">
             <a href={report.fileUrl} target="_blank" rel="noopener noreferrer">
-              Open original PDF
+              {t("page.labReports.openOriginalPdf")}
             </a>
           </Button>
           {expanded && report.patientId ? (
             <Button asChild variant="ghost" size="sm">
               <Link href={`/patients/${report.patientId}?tab=records`}>
-                Patient chart
+                {t("page.labReports.patientChart")}
               </Link>
             </Button>
           ) : null}
         </div>
         {unavailable ? (
           <p role="alert" className="text-sm text-destructive">
-            File storage needs attention. Matching and review are paused until
-            the original is available.
+            {t("page.labReports.storageUnavailable")}
           </p>
         ) : null}
         {expanded && canManage && report.state === "unmatched" ? (
           <div className="space-y-3 rounded-md border p-3">
             <p className="text-sm">
-              Open the PDF, then check the patient and owner.
+              {t("page.labReports.openPdfInstruction")}
             </p>
             <FormField
-              label="Find patient or owner"
+              label={t("page.labReports.findPatientLabel")}
               htmlFor={`patient-search-${report.id}`}
             >
               <Input
@@ -311,7 +310,7 @@ function ReportCard({
                 className="mt-1"
                 value={search}
                 maxLength={100}
-                placeholder="Type at least 2 characters"
+                placeholder={t("page.labReports.searchPlaceholder")}
                 onChange={(e) => {
                   setSearch(e.target.value);
                   setChosen(null);
@@ -321,14 +320,14 @@ function ReportCard({
             </FormField>
             {people.isError ? (
               <p role="alert" className="text-sm text-destructive">
-                Patient search failed. Change the search to retry.
+                {t("page.labReports.searchFailed")}
               </p>
             ) : null}
-            {people.isFetching ? <p className="text-sm">Searching…</p> : null}
+            {people.isFetching ? <p className="text-sm">{t("page.labReports.searching")}</p> : null}
             {!people.isFetching &&
             search.trim().length >= 2 &&
             people.data?.length === 0 ? (
-              <p className="text-sm">No matching patients.</p>
+              <p className="text-sm">{t("page.labReports.noMatchingPatients")}</p>
             ) : null}
             {people.data && search.trim().length >= 2 ? (
               <div className="flex flex-col gap-1">
@@ -355,14 +354,14 @@ function ReportCard({
             ) : null}
             {chosen ? (
               <>
-                <p className="text-sm font-medium">Selected: {chosen.label}</p>
+                <p className="text-sm font-medium">{t("page.labReports.selected").replace("{label}", chosen.label)}</p>
                 <label className="flex items-start gap-2 text-sm">
                   <Checkbox
                     className="mt-0.5 shrink-0"
                     checked={checked}
                     onChange={(e) => setChecked(e.target.checked)}
                   />
-                  I checked the patient and owner against the original report.
+                  {t("page.labReports.checkedConfirmation")}
                 </label>
               </>
             ) : null}
@@ -374,7 +373,7 @@ function ReportCard({
                 }
                 onClick={() => save("matched", chosen!.id)}
               >
-                Confirm patient match
+                {t("page.labReports.confirmPatientMatch")}
               </Button>
             </div>
           </div>
@@ -382,8 +381,8 @@ function ReportCard({
         {expanded && report.state === "matched" ? (
           <p className="text-sm text-muted-foreground">
             {canReview
-              ? "Ready for clinical review."
-              : "A veterinarian or administrator needs to review this report."}
+              ? t("page.labReports.readyForReview")
+              : t("page.labReports.needsReviewerNote")}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
@@ -396,37 +395,35 @@ function ReportCard({
               disabled={unavailable || decide.isPending}
               onClick={() => setReviewOpen(true)}
             >
-              Review report
+              {t("page.labReports.reviewReport")}
             </Button>
           ) : null}
         </div>
         {reviewOpen ? (
           <div className="space-y-2 rounded-md border p-3">
             <p className="text-sm">
-              Confirm that you reviewed the original PDF for this patient.
-              Record any needed values and follow-up in the patient’s clinical
-              record.
+              {t("page.labReports.confirmReviewText")}
             </p>
             <Button
               size="sm"
               disabled={decide.isPending || unavailable}
               onClick={() => save("reviewed", report.patientId)}
             >
-              Confirm clinical review
+              {t("page.labReports.confirmClinicalReview")}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setReviewOpen(false)}
             >
-              Cancel
+              {t("page.labReports.cancel")}
             </Button>
           </div>
         ) : null}
         {expanded ? (
           <details className="border-t pt-3">
             <summary className="cursor-pointer text-sm font-medium">
-              More actions &amp; history
+              {t("page.labReports.moreActionsHistory")}
             </summary>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
@@ -435,7 +432,7 @@ function ReportCard({
                 aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(!historyOpen)}
               >
-                {historyOpen ? "Hide history" : "Decision history"}
+                {historyOpen ? t("page.labReports.hideHistory") : t("page.labReports.decisionHistory")}
               </Button>
               {canManage ? (
                 <>
@@ -444,7 +441,7 @@ function ReportCard({
                     size="sm"
                     onClick={() => revise(report)}
                   >
-                    Import revision
+                    {t("page.labReports.importRevision")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -461,10 +458,10 @@ function ReportCard({
                     }}
                   >
                     {report.state === "unmatched"
-                      ? "Dismiss report"
+                      ? t("page.labReports.dismissReport")
                       : report.state === "dismissed"
-                        ? "Reopen report"
-                        : "Correct patient match"}
+                        ? t("page.labReports.reopenReport")
+                        : t("page.labReports.correctPatientMatch")}
                   </Button>
                 </>
               ) : null}
@@ -475,10 +472,10 @@ function ReportCard({
           <div className="space-y-2 rounded-md border p-3">
             <label className="block text-sm font-medium">
               {correction === "dismissed"
-                ? "Reason for dismissal"
+                ? t("page.labReports.reasonForDismissal")
                 : report.state === "dismissed"
-                  ? "Reason for reopening"
-                  : "Reason for correction"}
+                  ? t("page.labReports.reasonForReopening")
+                  : t("page.labReports.reasonForCorrection")}
               <Input
                 maxLength={500}
                 value={reason}
@@ -486,10 +483,9 @@ function ReportCard({
               />
             </label>
             <p className="text-sm text-muted-foreground">
-              The original document and all previous decisions remain in
-              history.
+              {t("page.labReports.historyRetainedNote")}
               {correction === "unmatched" && report.state !== "dismissed"
-                ? " This removes the current match and clears its review status."
+                ? ` ${t("page.labReports.clearsMatchNote")}`
                 : ""}
             </p>
             <Button
@@ -498,17 +494,17 @@ function ReportCard({
               onClick={() => save(correction, null, reason.trim())}
             >
               {correction === "dismissed"
-                ? "Dismiss report"
+                ? t("page.labReports.dismissReport")
                 : report.state === "dismissed"
-                  ? "Reopen report"
-                  : "Clear patient match"}
+                  ? t("page.labReports.reopenReport")
+                  : t("page.labReports.clearPatientMatch")}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setCorrection(null)}
             >
-              Cancel
+              {t("page.labReports.cancel")}
             </Button>
           </div>
         ) : null}
@@ -519,21 +515,21 @@ function ReportCard({
               className="underline"
               onClick={() => utils.labReports.list.invalidate()}
             >
-              Refresh reports
+              {t("page.labReports.refreshReports")}
             </button>
           </p>
         ) : null}
         {historyOpen ? (
           <div className="space-y-2 border-t pt-3">
-            <h3 className="text-sm font-medium">Decision history</h3>
+            <h3 className="text-sm font-medium">{t("page.labReports.decisionHistory")}</h3>
             {history.isLoading ? (
-              <p className="text-sm">Loading…</p>
+              <p className="text-sm">{t("page.labReports.loadingEllipsis")}</p>
             ) : history.error ? (
-              <p role="alert">History could not be loaded.</p>
+              <p role="alert">{t("page.labReports.historyLoadError")}</p>
             ) : history.data?.length ? (
               history.data.map((event) => (
                 <p key={event.id} className="break-words text-sm">
-                  {REPORT_STATES[event.state]} · {event.actorName}
+                  {t(REPORT_STATE_KEYS[event.state])} · {event.actorName}
                   {event.patientName ? ` · ${event.patientName}` : ""} ·{" "}
                   {new Date(event.createdAt).toLocaleString()}
                   {event.reason ? ` — ${event.reason}` : ""}
@@ -541,7 +537,7 @@ function ReportCard({
               ))
             ) : (
               <p className="text-sm text-muted-foreground">
-                No decisions yet. The original upload is preserved.
+                {t("page.labReports.noDecisionsYet")}
               </p>
             )}
           </div>
@@ -552,6 +548,7 @@ function ReportCard({
 }
 
 function ReportInbox() {
+  const { t } = useLocale();
   const params = useSearchParams();
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
@@ -609,18 +606,18 @@ function ReportInbox() {
     setPrevious(null);
   }
   if (!enabled)
-    return <p>Lab report import is not enabled for this installation.</p>;
+    return <p>{t("page.labReports.notEnabled")}</p>;
   if (sessionStatus === "loading")
-    return <p role="status">Loading lab reports…</p>;
+    return <p role="status">{t("page.labReports.loadingReports")}</p>;
   if (!canRead)
-    return <p>Clinical report access is unavailable for this account.</p>;
+    return <p>{t("page.labReports.accessUnavailable")}</p>;
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Lab Inbox</h1>
+          <h1 className="font-heading text-2xl font-semibold">{t("page.labReports.heading")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Upload a PDF, confirm the patient, and review the report.
+            {t("page.labReports.subheading")}
           </p>
         </div>
         {canManage && !uploadOpen ? (
@@ -635,7 +632,7 @@ function ReportInbox() {
               className="mr-2 size-4"
               aria-hidden="true"
             />
-            Upload PDF
+            {t("page.labReports.uploadPdf")}
           </Button>
         ) : null}
       </div>
@@ -648,11 +645,11 @@ function ReportInbox() {
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             {patient.data
-              ? `${patient.data.name}’s documents`
-              : "Patient documents"}
+              ? t("page.labReports.documentsLink").replace("{name}", patient.data.name)
+              : t("page.labReports.patientDocuments")}
           </Link>
           <Link className="underline" href="/lab-reports">
-            All clinic reports
+            {t("page.labReports.allClinicReports")}
           </Link>
         </div>
       ) : null}
@@ -661,7 +658,7 @@ function ReportInbox() {
           className="inline-flex items-center gap-2 text-sm underline"
           href={inboxHref({ offset })}
         >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back to reports
+          <ArrowLeft className="size-4" aria-hidden="true" /> {t("page.labReports.backToReports")}
         </Link>
       ) : null}
       {uploadOpen && canManage ? (
@@ -678,17 +675,17 @@ function ReportInbox() {
       ) : null}
       {!reportId ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <nav className="flex flex-wrap gap-2" aria-label="Report filters">
+          <nav className="flex flex-wrap gap-2" aria-label={t("page.labReports.filterAria")}>
             {(
               (patientId
                 ? [
-                    ["all", "All reports"],
-                    ["unreviewed", "Needs review"],
+                    ["all", t("page.labReports.filter.allReports")],
+                    ["unreviewed", t("page.labReports.filter.needsReview")],
                   ]
                 : [
-                    ["unmatched", "Needs match"],
-                    ["unreviewed", "Needs review"],
-                    ["all", "All reports"],
+                    ["unmatched", t("page.labReports.filter.needsMatch")],
+                    ["unreviewed", t("page.labReports.filter.needsReview")],
+                    ["all", t("page.labReports.filter.allReports")],
                   ]) as Array<[string, string]>
             ).map(([value, label]) => (
               <Button
@@ -712,17 +709,17 @@ function ReportInbox() {
             disabled={reports.isFetching}
             onClick={() => reports.refetch()}
           >
-            {reports.isFetching ? "Refreshing…" : "Refresh"}
+            {reports.isFetching ? t("page.labReports.refreshing") : t("page.labReports.refresh")}
           </Button>
         </div>
       ) : null}
       {reports.isLoading ? (
-        <p role="status">Loading reports…</p>
+        <p role="status">{t("page.labReports.loadingReportsEllipsis")}</p>
       ) : reports.error ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-          <p>Reports could not be loaded.</p>
+          <p>{t("page.labReports.reportsLoadError")}</p>
           <Button variant="outline" size="sm" onClick={() => reports.refetch()}>
-            Try again
+            {t("page.labReports.tryAgain")}
           </Button>
         </div>
       ) : !reports.data?.items.length ? (
@@ -734,25 +731,25 @@ function ReportInbox() {
             />
             <CardTitle>
               {reportId
-                ? "Report unavailable"
+                ? t("page.labReports.emptyUnavailableTitle")
                 : patientId
-                  ? "No reports in this view"
+                  ? t("page.labReports.emptyNoReportsTitle")
                   : filter === "unmatched"
-                    ? "No PDFs waiting for a match"
+                    ? t("page.labReports.emptyNoMatchTitle")
                     : filter === "unreviewed"
-                      ? "No reports waiting for review"
-                      : "No lab PDFs yet"}
+                      ? t("page.labReports.emptyNoReviewTitle")
+                      : t("page.labReports.emptyNoPdfsTitle")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
               {reportId
-                ? "Return to the reports list or refresh to try again."
+                ? t("page.labReports.emptyUnavailableDescription")
                 : patientId
-                  ? "Reports appear here after the patient match is confirmed."
+                  ? t("page.labReports.emptyNoReportsDescription")
                   : filter === "unreviewed"
-                    ? "Matched reports appear here for a veterinarian or administrator to review."
-                    : "Upload a report from your lab portal, or choose another view to find existing reports."}
+                    ? t("page.labReports.emptyNoReviewDescription")
+                    : t("page.labReports.emptyNoPdfsDescription")}
             </p>
           </CardContent>
         </Card>
@@ -773,7 +770,7 @@ function ReportInbox() {
         ))
       )}
       {!reportId && (offset > 0 || reports.data?.hasMore) ? (
-        <nav className="flex gap-2" aria-label="Report pages">
+        <nav className="flex gap-2" aria-label={t("page.labReports.pagesAria")}>
           <Button
             variant="outline"
             size="sm"
@@ -782,7 +779,7 @@ function ReportInbox() {
               router.push(inboxHref({ offset: Math.max(0, offset - 25) }))
             }
           >
-            Previous
+            {t("page.labReports.previous")}
           </Button>
           <Button
             variant="outline"
@@ -790,13 +787,12 @@ function ReportInbox() {
             disabled={!reports.data?.hasMore}
             onClick={() => router.push(inboxHref({ offset: offset + 25 }))}
           >
-            Next
+            {t("page.labReports.next")}
           </Button>
         </nav>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        Original PDFs stay intact. Record lab values and follow-up separately in
-        the patient chart.
+        {t("page.labReports.footerNote")}
       </p>
     </div>
   );
@@ -807,8 +803,9 @@ function LabReportsRoute() {
 }
 
 export default function LabReportsPage() {
+  const { t } = useLocale();
   return (
-    <Suspense fallback={<p>Loading lab reports…</p>}>
+    <Suspense fallback={<p>{t("page.labReports.loadingReports")}</p>}>
       <LabReportsRoute />
     </Suspense>
   );

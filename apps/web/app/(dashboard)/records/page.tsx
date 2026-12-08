@@ -96,16 +96,17 @@ import {
   isProcedureOptionalTextInputValid,
   isProcedureRequiredTextInputValid,
 } from "@/lib/records/procedure-policy";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 type Tab = "soap" | "vaccinations" | "prescriptions" | "problems" | "labResults" | "procedures";
 
-const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
-  { id: "soap", label: "SOAP Notes", icon: FileText },
-  { id: "vaccinations", label: "Vaccinations", icon: Syringe },
-  { id: "prescriptions", label: "Prescriptions", icon: Pill },
-  { id: "problems", label: "Problems", icon: ClipboardList },
-  { id: "labResults", label: "Lab Results", icon: FlaskConical },
-  { id: "procedures", label: "Procedures", icon: Scissors },
+const tabs: { id: Tab; labelKey: string; icon: React.ElementType }[] = [
+  { id: "soap", labelKey: "page.records.tab.soap", icon: FileText },
+  { id: "vaccinations", labelKey: "page.records.tab.vaccinations", icon: Syringe },
+  { id: "prescriptions", labelKey: "page.records.tab.prescriptions", icon: Pill },
+  { id: "problems", labelKey: "page.records.tab.problems", icon: ClipboardList },
+  { id: "labResults", labelKey: "page.records.tab.labResults", icon: FlaskConical },
+  { id: "procedures", labelKey: "page.records.tab.procedures", icon: Scissors },
 ];
 
 function isTab(value: string | null): value is Tab {
@@ -201,34 +202,35 @@ function formatClinicalDate(
 
 function getVaccineDueStatus(
   nextDueDate: string | null,
-  timeZone?: string | null
+  timeZone: string | null | undefined,
+  t: (key: string) => string,
 ): {
   label: string;
   className: string;
 } {
-  if (!nextDueDate) return { label: "N/A", className: "text-muted-foreground" };
+  if (!nextDueDate) return { label: t("page.records.vaccineStatus.na"), className: "text-muted-foreground" };
   const today = formatDateInputForTimeZone(new Date(), timeZone);
   const todayDay = dateInputDayNumber(today);
   const dueDay = dateInputDayNumber(nextDueDate);
   if (todayDay === null || dueDay === null) {
-    return { label: "N/A", className: "text-muted-foreground" };
+    return { label: t("page.records.vaccineStatus.na"), className: "text-muted-foreground" };
   }
   const daysUntilDue = dueDay - todayDay;
 
   if (daysUntilDue < 0)
     return {
-      label: "Overdue",
+      label: t("page.records.vaccineStatus.overdue"),
       className:
         "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
     };
   if (daysUntilDue <= 30)
     return {
-      label: "Due Soon",
+      label: t("page.records.vaccineStatus.dueSoon"),
       className:
         "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
     };
   return {
-    label: "Current",
+    label: t("page.records.vaccineStatus.current"),
     className:
       "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400",
   };
@@ -401,13 +403,14 @@ function PrescriptionSafetyPanel({
   errorMessage?: string;
   warnings: PrescriptionSafetyWarning[];
 }) {
+  const { t } = useLocale();
   if (medicationName.trim().length < 2) return null;
 
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Checking prescription safety
+        {t("page.records.checkingPrescriptionSafety")}
       </div>
     );
   }
@@ -416,7 +419,7 @@ function PrescriptionSafetyPanel({
     return (
       <div className="flex items-start gap-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>Unable to check prescription safety. {errorMessage}</span>
+        <span>{t("page.records.unableToCheckSafety")} {errorMessage}</span>
       </div>
     );
   }
@@ -425,7 +428,7 @@ function PrescriptionSafetyPanel({
     return (
       <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
         <CheckCircle2 className="h-4 w-4" />
-        No allergy or active-medication warnings found.
+        {t("page.records.noSafetyWarnings")}
       </div>
     );
   }
@@ -448,7 +451,7 @@ function PrescriptionSafetyPanel({
             hasBlockingWarning ? "text-amber-700" : "text-muted-foreground"
           )}
         />
-        Prescription safety warnings
+        {t("page.records.prescriptionSafetyWarnings")}
       </div>
       <div className="space-y-2">
         {warnings.map((warning, index) => (
@@ -462,7 +465,7 @@ function PrescriptionSafetyPanel({
                 {warning.severity}
               </Badge>
               {warning.requiresOverride && (
-                <Badge variant="outline">Override required</Badge>
+                <Badge variant="outline">{t("page.records.overrideRequired")}</Badge>
               )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -510,6 +513,7 @@ function CorrectedLabResultHistory({
   resultId: string;
   timeZone?: string | null;
 }) {
+  const { t } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const history = trpc.records.listLabResultHistory.useQuery(
     { id: resultId },
@@ -527,15 +531,15 @@ function CorrectedLabResultHistory({
         onClick={() => setExpanded((value) => !value)}
       >
         <History className="mr-1.5 h-4 w-4" aria-hidden="true" />
-        {expanded ? "Hide evidence history" : "Show evidence history"}
+        {expanded ? t("page.records.hideEvidenceHistory") : t("page.records.showEvidenceHistory")}
       </Button>
       {expanded ? (
         <div className="mt-2 space-y-2" aria-live="polite">
           {history.isLoading ? (
-            <p className="text-xs text-muted-foreground">Loading evidence…</p>
+            <p className="text-xs text-muted-foreground">{t("page.records.loadingEvidence")}</p>
           ) : history.error ? (
             <p role="alert" className="text-xs text-destructive">
-              Evidence history could not be loaded. {history.error.message}
+              {t("page.records.evidenceLoadError")} {history.error.message}
             </p>
           ) : history.data?.length ? (
             <ol className="space-y-2">
@@ -559,13 +563,18 @@ function CorrectedLabResultHistory({
                   </div>
                   <p className="mt-1 text-muted-foreground">
                     {event.resultValue
-                      ? `Snapshot: ${event.resultValue}${event.unit ? ` ${event.unit}` : ""}${
-                          event.referenceRangeLow != null &&
-                          event.referenceRangeHigh != null
-                            ? ` · reference ${event.referenceRangeLow}–${event.referenceRangeHigh}`
-                            : ""
-                        } · ${event.resultFlag}`
-                      : "Values pending at this event"}
+                      ? t("page.records.snapshot").replace(
+                          "{value}",
+                          `${event.resultValue}${event.unit ? ` ${event.unit}` : ""}${
+                            event.referenceRangeLow != null &&
+                            event.referenceRangeHigh != null
+                              ? ` · ${t("page.records.reference")
+                                  .replace("{low}", String(event.referenceRangeLow))
+                                  .replace("{high}", String(event.referenceRangeHigh))}`
+                              : ""
+                          } · ${event.resultFlag}`,
+                        )
+                      : t("page.records.valuesPendingEvent")}
                   </p>
                   {event.note ? <p className="mt-1">{event.note}</p> : null}
                 </li>
@@ -573,7 +582,7 @@ function CorrectedLabResultHistory({
             </ol>
           ) : (
             <p className="text-xs text-muted-foreground">
-              No immutable event history is available for this legacy result.
+              {t("page.records.noImmutableHistory")}
             </p>
           )}
         </div>
@@ -583,6 +592,7 @@ function CorrectedLabResultHistory({
 }
 
 function RecordsPageContent() {
+  const { t } = useLocale();
   const router = useRouter();
   const utils = trpc.useUtils();
   const searchParams = useSearchParams();
@@ -765,7 +775,7 @@ function RecordsPageContent() {
         JSON.stringify(initialPrescriptionForm(recordsTimeZone)));
   useUnsavedChangesGuard(
     hasUnsavedRecordForm,
-    "This clinical record has not been saved on the server. Leave and lose these values?"
+    t("page.records.unsavedFormWarning")
   );
 
   const {
@@ -800,7 +810,7 @@ function RecordsPageContent() {
   }, [soapNotes]);
   const correctSoap = trpc.records.markSoapNoteEnteredInError.useMutation({
     onSuccess: async () => {
-      toast.success("SOAP note retained and marked entered in error");
+      toast.success(t("page.records.soapRetained"));
       await utils.records.listSoapNotes.invalidate({ patientId });
     },
     onError: (error) => toast.error(error.message),
@@ -815,7 +825,7 @@ function RecordsPageContent() {
       setAddendumNoteId(null);
       setAddendumContent("");
       setAddendumOperationId(null);
-      toast.success("Addendum added to the finalized record");
+      toast.success(t("page.records.addendumAdded"));
       await utils.records.listSoapNotes.invalidate({ patientId });
     },
     onError: (error) => toast.error(error.message),
@@ -837,7 +847,7 @@ function RecordsPageContent() {
   const correctVaccination =
     trpc.records.markVaccinationEnteredInError.useMutation({
       onSuccess: async () => {
-        toast.success("Vaccination retained and marked entered in error");
+        toast.success(t("page.records.vaccinationRetained"));
         await utils.records.listVaccinations.invalidate({ patientId });
       },
       onError: (error) => toast.error(error.message),
@@ -1030,7 +1040,7 @@ function RecordsPageContent() {
 
   const createVaccination = trpc.records.createVaccination.useMutation({
     onSuccess: async () => {
-      toast.success("Vaccination recorded");
+      toast.success(t("page.records.vaccinationRecorded"));
       await Promise.all([refetchVaccinations(), refreshLinkedVisit()]);
       setShowVaccinationForm(false);
       setVaccinationForm(initialVaccinationForm());
@@ -1041,7 +1051,7 @@ function RecordsPageContent() {
   });
   const createProblem = trpc.records.createProblem.useMutation({
     onSuccess: () => {
-      toast.success("Problem added");
+      toast.success(t("page.records.problemAdded"));
       refetchProblems();
       setShowProblemForm(false);
       setProblemForm(initialProblemForm());
@@ -1052,7 +1062,7 @@ function RecordsPageContent() {
   });
   const updateProblemStatus = trpc.records.updateProblemStatus.useMutation({
     onSuccess: () => {
-      toast.success("Problem status updated");
+      toast.success(t("page.records.problemStatusUpdated"));
       refetchProblems();
     },
     onError: (err) => {
@@ -1063,8 +1073,8 @@ function RecordsPageContent() {
     onSuccess: async (result) => {
       toast.success(
         replacesLabResultId
-          ? "Replacement lab result created"
-          : "Lab result created"
+          ? t("page.records.replacementLabResultCreated")
+          : t("page.records.labResultCreated")
       );
       await Promise.all([
         refetchLabResults(),
@@ -1092,7 +1102,7 @@ function RecordsPageContent() {
   const correctLabResult = trpc.records.markLabResultEnteredInError.useMutation(
     {
       onSuccess: async (correction) => {
-        toast.success("Lab result retained and marked entered in error");
+        toast.success(t("page.records.labResultRetained"));
         if (correction.labResultId) {
           labCorrectionOperationIds.current.delete(correction.labResultId);
         }
@@ -1106,7 +1116,7 @@ function RecordsPageContent() {
   );
   const updateLabResultStatus = trpc.records.updateLabResultStatus.useMutation({
     onSuccess: (result) => {
-      toast.success("Lab result status updated");
+      toast.success(t("page.records.labResultStatusUpdated"));
       labReviewOperationIds.current.delete(result.id);
       refetchLabResults();
       utils.records.listLabReviewInbox.invalidate();
@@ -1117,7 +1127,7 @@ function RecordsPageContent() {
   });
   const createProcedure = trpc.records.createProcedure.useMutation({
     onSuccess: async () => {
-      toast.success("Procedure recorded");
+      toast.success(t("page.records.procedureRecorded"));
       await Promise.all([refetchProcedures(), refreshLinkedVisit()]);
       setShowProcedureForm(false);
       setProcedureForm(initialProcedureForm());
@@ -1128,7 +1138,7 @@ function RecordsPageContent() {
   });
   const createPrescription = trpc.records.createPrescription.useMutation({
     onSuccess: async () => {
-      toast.success("Prescription created");
+      toast.success(t("page.records.prescriptionCreated"));
       await Promise.all([refetchPrescriptions(), refreshLinkedVisit()]);
       setShowPrescriptionForm(false);
       setPrescriptionForm(initialPrescriptionForm(recordsTimeZone));
@@ -1236,10 +1246,10 @@ function RecordsPageContent() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="font-heading text-xl font-semibold">
-            Medical Records
+            {t("page.records.heading")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Clinical documentation and patient history
+            {t("page.records.subheading")}
           </p>
         </div>
       </div>
@@ -1249,7 +1259,7 @@ function RecordsPageContent() {
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search patients by patient or owner name..."
+            placeholder={t("page.records.searchPlaceholder")}
             value={searchQuery}
             maxLength={PATIENT_SEARCH_MAX_LENGTH}
             onChange={(e) => {
@@ -1271,16 +1281,16 @@ function RecordsPageContent() {
             {patientSearchError || patientSearchMissing ? (
               <div className="px-4 py-3 text-sm text-destructive">
                 {patientSearchError?.message ??
-                  "Unable to search patients. Please retry."}
+                  t("page.records.unableToSearchPatients")}
               </div>
             ) : isSearchingPatients ? (
               <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Searching patients...
+                {t("page.records.searchingPatients")}
               </div>
             ) : searchResults && searchResults.length === 0 ? (
               <div className="px-4 py-3 text-sm text-muted-foreground">
-                No patients found
+                {t("page.records.noPatientsFound")}
               </div>
             ) : (
               searchResults?.map((patient) => (
@@ -1314,8 +1324,10 @@ function RecordsPageContent() {
                   </div>
                   {patient.clientFirstName && (
                     <span className="text-xs text-muted-foreground">
-                      Owner: {patient.clientFirstName}{" "}
-                      {patient.clientLastName}
+                      {t("page.records.ownerLabel").replace(
+                        "{name}",
+                        `${patient.clientFirstName} ${patient.clientLastName}`,
+                      )}
                     </span>
                   )}
                 </button>
@@ -1341,8 +1353,10 @@ function RecordsPageContent() {
             </span>
             {selectedPatient.clientFirstName && (
               <span className="block truncate text-muted-foreground sm:ml-3 sm:inline">
-                Owner: {selectedPatient.clientFirstName}{" "}
-                {selectedPatient.clientLastName}
+                {t("page.records.ownerLabel").replace(
+                  "{name}",
+                  `${selectedPatient.clientFirstName} ${selectedPatient.clientLastName}`,
+                )}
               </span>
             )}
           </div>
@@ -1366,7 +1380,7 @@ function RecordsPageContent() {
                 setPrescriptionForm(initialPrescriptionForm());
               }}
             >
-              Change Patient
+              {t("page.records.changePatient")}
             </Button>
           ) : null}
         </div>
@@ -1377,10 +1391,9 @@ function RecordsPageContent() {
       linkedPatientId === selectedPatient.id ? (
         <div className="mt-3 flex flex-col gap-2 rounded-lg border border-teal-300 bg-teal-50 px-4 py-3 text-sm text-teal-950 dark:border-teal-900 dark:bg-teal-950/30 dark:text-teal-100 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="font-medium">Recording for this visit</p>
+            <p className="font-medium">{t("page.records.recordingForThisVisit")}</p>
             <p className="mt-0.5 text-xs">
-              New clinical work created here will stay attached to the active
-              appointment and appear in checkout reconciliation.
+              {t("page.records.recordingForThisVisitNote")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1391,7 +1404,7 @@ function RecordsPageContent() {
               asChild
             >
               <Link href={`/encounters/${linkedAppointmentId}`}>
-                Back to visit
+                {t("page.records.backToVisit")}
               </Link>
             </Button>
             <Button
@@ -1403,7 +1416,7 @@ function RecordsPageContent() {
               <Link
                 href={`/records?patientId=${encodeURIComponent(linkedPatientId)}&tab=${encodeURIComponent(requestedTab ?? "soap")}`}
               >
-                Leave visit context
+                {t("page.records.leaveVisitContext")}
               </Link>
             </Button>
           </div>
@@ -1415,8 +1428,7 @@ function RecordsPageContent() {
           className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100"
           role="status"
         >
-          Offline — clinical forms stay only on this device. Keep this page
-          open and reconnect before saving a record.
+          {t("page.records.offlineWarning")}
         </div>
       ) : null}
 
@@ -1440,7 +1452,7 @@ function RecordsPageContent() {
                     )}
                   >
                     <Icon className="h-4 w-4" />
-                    {tab.label}
+                    {t(tab.labelKey)}
                     {currentTab === tab.id && (
                       <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
                     )}
@@ -1456,12 +1468,12 @@ function RecordsPageContent() {
               <RecordsErrorPanel
                 message={
                   recordsSettingsError
-                    ? `Unable to load records settings. ${recordsSettingsError.message}`
-                    : "Unable to load records settings. Please retry."
+                    ? `${t("page.records.recordsSettingsLoadError")} ${recordsSettingsError.message}`
+                    : t("page.records.recordsSettingsLoadErrorRetry")
                 }
               />
             ) : recordsSettingsLoading ? (
-              <RecordsLoadingPanel label="Loading records settings..." />
+              <RecordsLoadingPanel label={t("page.records.loadingRecordsSettings")} />
             ) : (
               <>
             {/* SOAP Notes Tab */}
@@ -1471,12 +1483,12 @@ function RecordsPageContent() {
                   <RecordsErrorPanel
                     message={
                       soapNotesError
-                        ? `Unable to load SOAP notes. ${soapNotesError.message}`
-                        : "Unable to load SOAP notes. Please retry."
+                        ? `${t("page.records.soapNotesLoadError")} ${soapNotesError.message}`
+                        : t("page.records.soapNotesLoadErrorRetry")
                     }
                   />
                 ) : isLoadingSoapNotes ? (
-                  <RecordsLoadingPanel label="Loading SOAP notes..." />
+                  <RecordsLoadingPanel label={t("page.records.loadingSoapNotes")} />
                 ) : soapNotes && soapNotes.length > 0 ? (
                   <div className="space-y-3">
                         {soapNotes.map((note) => {
@@ -1528,11 +1540,11 @@ function RecordsPageContent() {
                                               note.createdAt,
                                               recordsTimeZone,
                                             )
-                                          : "No date"}
+                                          : t("page.records.noDate")}
                                       </p>
                                       {note.imported ? (
                                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
-                                          Imported
+                                          {t("page.records.imported")}
                                         </span>
                                       ) : null}
                                       <span
@@ -1544,21 +1556,21 @@ function RecordsPageContent() {
                                         )}
                                       >
                                         {note.status === "draft"
-                                          ? "Draft"
-                                          : "Finalized"}
+                                          ? t("page.records.draft")
+                                          : t("page.records.finalized")}
                                       </span>
                                       {note.correctionId ? (
                                         <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-                                          Entered in error
+                                          {t("page.records.enteredInError")}
                                         </span>
                                       ) : null}
                                     </div>
                                     <p className="text-xs text-muted-foreground">
                                       {note.imported
                                         ? note.authorName
-                                          ? `Imported by ${note.authorName}`
-                                          : "Imported record"
-                                        : (note.authorName ?? "Unknown author")}
+                                          ? t("page.records.importedBy").replace("{name}", note.authorName)
+                                          : t("page.records.importedRecord")
+                                        : (note.authorName ?? t("page.records.unknownAuthor"))}
                                     </p>
                                   </div>
                                   <p className="text-sm text-muted-foreground line-clamp-1 max-w-md">
@@ -1567,7 +1579,7 @@ function RecordsPageContent() {
                                         note.subjective ||
                                         note.objective ||
                                         note.plan,
-                                    ) || "No note recorded"}
+                                    ) || t("page.records.noNoteRecorded")}
                                   </p>
                                 </div>
                                 {isExpanded ? (
@@ -1580,11 +1592,15 @@ function RecordsPageContent() {
                                 <div className="border-t border-border px-4 py-4 space-y-4">
                                   {note.status === "finalized" ? (
                                     <p className="text-xs text-muted-foreground">
-                                      Finalized by{" "}
-                                      {note.finalizerName ??
-                                        "Unknown clinician"}
+                                      {t("page.records.finalizedBy").replace(
+                                        "{name}",
+                                        note.finalizerName ?? t("page.records.unknownClinician"),
+                                      )}
                                       {note.finalizedAt
-                                        ? ` on ${formatClinicalDateTime(note.finalizedAt, recordsTimeZone)}`
+                                        ? t("page.records.finalizedOn").replace(
+                                            "{date}",
+                                            formatClinicalDateTime(note.finalizedAt, recordsTimeZone),
+                                          )
                                         : ""}
                                     </p>
                                   ) : note.appointmentId &&
@@ -1593,25 +1609,25 @@ function RecordsPageContent() {
                                       href={`/records/new-soap/${encodeURIComponent(patientId)}?appointmentId=${encodeURIComponent(note.appointmentId)}`}
                                       className="inline-flex text-sm font-medium text-primary hover:underline"
                                     >
-                                      Resume draft
+                                      {t("page.records.resumeDraft")}
                                     </a>
                                   ) : null}
                                   {note.replacesSoapNoteId ? (
                                     <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
                                       <p className="font-medium text-primary">
-                                        Current replacement SOAP
+                                        {t("page.records.currentReplacementSoap")}
                                       </p>
                                       <a
                                         href={`#soap-note-${note.replacesSoapNoteId}`}
                                         className="mt-1 inline-flex text-xs font-medium text-primary hover:underline"
                                       >
-                                        View retained original
+                                        {t("page.records.viewRetainedOriginal")}
                                       </a>
                                     </div>
                                   ) : null}
                                   <div>
                                     <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-                                      Subjective
+                                      {t("page.records.subjective")}
                                     </h4>
                                     <p className="text-sm">
                                       {soapSectionText(note.subjective) || "--"}
@@ -1619,7 +1635,7 @@ function RecordsPageContent() {
                                   </div>
                                   <div>
                                     <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-                                      Objective
+                                      {t("page.records.objective")}
                                     </h4>
                                     <p className="text-sm">
                                       {soapSectionText(note.objective) || "--"}
@@ -1627,7 +1643,7 @@ function RecordsPageContent() {
                                   </div>
                                   <div>
                                     <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-                                      Assessment
+                                      {t("page.records.assessment")}
                                     </h4>
                                     <p className="text-sm">
                                       {soapSectionText(note.assessment) || "--"}
@@ -1635,7 +1651,7 @@ function RecordsPageContent() {
                                   </div>
                                   <div>
                                     <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-                                      Plan
+                                      {t("page.records.plan")}
                                     </h4>
                                     <p className="text-sm">
                                       {soapSectionText(note.plan) || "--"}
@@ -1644,7 +1660,7 @@ function RecordsPageContent() {
                                   {note.addenda.length > 0 ? (
                                     <div className="space-y-2 border-t border-border pt-3">
                                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                        Addenda
+                                        {t("page.records.addenda")}
                                       </h4>
                                       {note.addenda.map((addendum) => (
                                         <div
@@ -1674,11 +1690,10 @@ function RecordsPageContent() {
                                           className="text-sm font-medium"
                                           htmlFor={`records-addendum-${note.id}`}
                                         >
-                                          Add attributed addendum
+                                          {t("page.records.addAttributedAddendum")}
                                         </label>
                                         <p className="mt-1 text-xs text-muted-foreground">
-                                          Addenda cannot be edited or deleted
-                                          after saving.
+                                          {t("page.records.addendumImmutableNote")}
                                         </p>
                                         <textarea
                                           id={`records-addendum-${note.id}`}
@@ -1710,8 +1725,8 @@ function RecordsPageContent() {
                                             }
                                           >
                                             {addSoapAddendum.isPending
-                                              ? "Saving..."
-                                              : "Save addendum"}
+                                              ? t("page.records.saving")
+                                              : t("page.records.saveAddendum")}
                                           </Button>
                                           <Button
                                             size="sm"
@@ -1723,7 +1738,7 @@ function RecordsPageContent() {
                                               setAddendumOperationId(null);
                                             }}
                                           >
-                                            Cancel
+                                            {t("page.records.cancel")}
                                           </Button>
                                         </div>
                                       </div>
@@ -1740,7 +1755,7 @@ function RecordsPageContent() {
                                         }}
                                       >
                                         <Plus className="mr-2 h-4 w-4" />
-                                        Add addendum
+                                        {t("page.records.addAddendum")}
                                       </Button>
                                     )
                                   ) : null}
@@ -1761,8 +1776,8 @@ function RecordsPageContent() {
                                               }
                                             : null
                                         }
-                                        triggerLabel="Void without replacement"
-                                        description="The original stays in permanent chart history but leaves current clinical summaries immediately. If its content needs correction, cancel and use Replace finalized SOAP. Use void alone only when no replacement belongs on this encounter; closeout will require a documented reason."
+                                        triggerLabel={t("page.records.voidWithoutReplacement")}
+                                        description={t("page.records.voidSoapDescription")}
                                         canCorrect={canCorrectClinicalRecords}
                                         isPending={
                                           correctSoap.isPending &&
@@ -1783,7 +1798,7 @@ function RecordsPageContent() {
                                             href={`#soap-note-${note.replacementSoapNoteId}`}
                                             className="text-sm font-medium text-primary hover:underline"
                                           >
-                                            View signed replacement
+                                            {t("page.records.viewSignedReplacement")}
                                           </a>
                                         </div>
                                       ) : canCorrectClinicalRecords &&
@@ -1796,8 +1811,8 @@ function RecordsPageContent() {
                                               href={`/records/replace-soap/${encodeURIComponent(patientId)}?sourceNoteId=${encodeURIComponent(note.id)}&return=records`}
                                             >
                                               {note.correctionId
-                                                ? "Create missing replacement"
-                                                : "Replace finalized SOAP"}
+                                                ? t("page.records.createMissingReplacement")
+                                                : t("page.records.replaceFinalizedSoap")}
                                             </Link>
                                           </Button>
                                         </div>
@@ -1808,15 +1823,14 @@ function RecordsPageContent() {
                                             <a
                                               href={`/records/new-soap/${encodeURIComponent(patientId)}?appointmentId=${encodeURIComponent(note.appointmentId)}`}
                                             >
-                                              Review encounter SOAP draft
+                                              {t("page.records.reviewEncounterSoapDraft")}
                                             </a>
                                           </Button>
                                         </div>
                                       ) : note.correctionId &&
                                         hasOtherCurrentAppointmentSoap ? (
                                         <p className="mt-3 text-right text-xs text-muted-foreground">
-                                          This encounter already has a current
-                                          finalized SOAP.
+                                          {t("page.records.alreadyHasCurrentSoap")}
                                         </p>
                                       ) : null}
                                     </>
@@ -1830,8 +1844,8 @@ function RecordsPageContent() {
                 ) : (
                   <EmptyState
                     icon={FileText}
-                    title="No SOAP notes yet"
-                    description="SOAP notes are created from an active visit so documentation stays attached to the correct encounter."
+                    title={t("page.records.noSoapNotesTitle")}
+                    description={t("page.records.noSoapNotesDescription")}
                   />
                 )}
               </div>
@@ -1854,7 +1868,7 @@ function RecordsPageContent() {
                       }}
                     >
                       <Plus className="mr-2 h-4 w-4" />
-                      Add Vaccination
+                      {t("page.records.addVaccination")}
                     </Button>
                   </div>
                 )}
@@ -1905,7 +1919,7 @@ function RecordsPageContent() {
                         className="h-11 sm:h-9"
                         disabled={!canSubmitVaccination}
                       >
-                        {createVaccination.isPending ? "Saving..." : "Save"}
+                        {createVaccination.isPending ? t("page.records.saving") : t("page.records.save")}
                       </Button>
                       <Button
                         type="button"
@@ -1917,7 +1931,7 @@ function RecordsPageContent() {
                           setVaccinationForm(initialVaccinationForm());
                         }}
                       >
-                        Cancel
+                        {t("page.records.cancel")}
                       </Button>
                     </div>
                   </form>
@@ -1927,31 +1941,31 @@ function RecordsPageContent() {
                   <RecordsErrorPanel
                     message={
                       vaccinationsError
-                        ? `Unable to load vaccination records. ${vaccinationsError.message}`
-                        : "Unable to load vaccination records. Please retry."
+                        ? `${t("page.records.vaccinationsLoadError")} ${vaccinationsError.message}`
+                        : t("page.records.vaccinationsLoadErrorRetry")
                     }
                   />
                 ) : isLoadingVaccinations ? (
-                  <RecordsLoadingPanel label="Loading vaccinations..." />
+                  <RecordsLoadingPanel label={t("page.records.loadingVaccinations")} />
                 ) : vaccinations && vaccinations.length > 0 ? (
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/50">
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Vaccine
+                            {t("page.records.table.vaccine")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Date Administered
+                            {t("page.records.table.dateAdministered")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Next Due
+                            {t("page.records.table.nextDue")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Administered By
+                            {t("page.records.table.administeredBy")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Status
+                            {t("page.records.table.status")}
                           </th>
                         </tr>
                       </thead>
@@ -1960,6 +1974,7 @@ function RecordsPageContent() {
                               const dueStatus = getVaccineDueStatus(
                                 vax.nextDueDate,
                                 recordsTimeZone,
+                                t,
                               );
                               return (
                                 <tr
@@ -1995,7 +2010,7 @@ function RecordsPageContent() {
                                   <td className="px-4 py-3">
                                     {vax.correctionId ? (
                                       <span className="inline-flex items-center rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-destructive">
-                                        Entered in error
+                                        {t("page.records.enteredInError")}
                                       </span>
                                     ) : (
                                       <span
@@ -2046,7 +2061,7 @@ function RecordsPageContent() {
                 ) : (
                   <EmptyState
                     icon={Syringe}
-                    title="No vaccination records yet"
+                    title={t("page.records.noVaccinationsTitle")}
                   />
                 )}
               </div>
@@ -2079,7 +2094,7 @@ function RecordsPageContent() {
                       }}
                     >
                       <Plus className="mr-2 h-4 w-4" />
-                      New Prescription
+                      {t("page.records.newPrescription")}
                     </Button>
                   </div>
                 )}
@@ -2098,7 +2113,7 @@ function RecordsPageContent() {
                         !prescriptionForm.acknowledgeSafetyWarnings
                       ) {
                         toast.error(
-                          "Acknowledge prescription safety warnings before saving."
+                          t("page.records.acknowledgeSafetyWarningsFirst")
                         );
                         return;
                       }
@@ -2133,7 +2148,7 @@ function RecordsPageContent() {
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Medication *
+                          {t("page.records.medicationLabel")}
                         </label>
                         <Input
                           required
@@ -2146,12 +2161,12 @@ function RecordsPageContent() {
                               acknowledgeSafetyWarnings: false,
                             }))
                           }
-                          placeholder="e.g. Carprofen"
+                          placeholder={t("page.records.medicationPlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Inventory Item
+                          {t("page.records.inventoryItem")}
                         </label>
                         <PrescriptionInventoryProductPicker
                           value={prescriptionForm.productId}
@@ -2173,16 +2188,16 @@ function RecordsPageContent() {
                         {prescriptionForm.productId &&
                         linkedPrescriptionProduct ? (
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Stock and billing both use individual units at{" "}
-                            {linkedPrescriptionProduct.unitPrice} per unit.
-                            The prescription quantity will be deducted and
-                            charged in that same unit.
+                            {t("page.records.stockBillingUnitNote").replace(
+                              "{price}",
+                              String(linkedPrescriptionProduct.unitPrice),
+                            )}
                           </p>
                         ) : null}
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Dosage *
+                          {t("page.records.dosageLabel")}
                         </label>
                         <Input
                           required
@@ -2194,12 +2209,12 @@ function RecordsPageContent() {
                               dosage: e.target.value,
                             }))
                           }
-                          placeholder="e.g. 75 mg"
+                          placeholder={t("page.records.dosagePlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Frequency *
+                          {t("page.records.frequencyLabel")}
                         </label>
                         <Input
                           required
@@ -2211,21 +2226,21 @@ function RecordsPageContent() {
                               frequency: e.target.value,
                             }))
                           }
-                          placeholder="e.g. Every 12 hours"
+                          placeholder={t("page.records.frequencyPlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
                           {linkedPrescriptionProduct
-                            ? "Quantity (inventory units)"
-                            : "Quantity"}
+                            ? t("page.records.quantityInventoryUnits")
+                            : t("page.records.quantityLabel")}
                         </label>
                         <Input
                           type="number"
                           min={PRESCRIPTION_QUANTITY_MIN}
                           max={PRESCRIPTION_COUNT_MAX}
                           step="0.001"
-                          aria-label="Prescription quantity"
+                          aria-label={t("page.records.prescriptionQuantityAria")}
                           aria-describedby={linkedPrescriptionProduct ? "prescription-stock-feedback" : undefined}
                           aria-invalid={Boolean(prescriptionForm.productId) && !hasValidPrescriptionQuantityForInventory}
                           value={prescriptionForm.quantity}
@@ -2235,28 +2250,28 @@ function RecordsPageContent() {
                               quantity: e.target.value,
                             }))
                           }
-                          placeholder="e.g. 30"
+                          placeholder={t("page.records.quantityPlaceholder")}
                         />
                         {linkedPrescriptionProduct ? (
                           <div id="prescription-stock-feedback" className="mt-2 text-xs" role="status">
                             <p>{linkedPrescriptionProduct.inventoryTracked
-                              ? `${linkedPrescriptionProduct.stockQuantity} inventory units available. Quantity is the total amount dispensed, in the same units as stock and price.`
-                              : "Stock tracking has not been set up for this item. Enter a reviewed opening quantity before dispensing."}</p>
+                              ? t("page.records.unitsAvailableNote").replace("{n}", String(linkedPrescriptionProduct.stockQuantity))
+                              : t("page.records.stockNotTrackedNote")}</p>
                             {!hasValidPrescriptionQuantityForInventory && !linkedProductQuery.isFetching && linkedPrescriptionProduct.inventoryTracked ? (
                               <p className="mt-1 text-destructive">{linkedProductQuery.isError
-                                ? "Unable to verify stock. Refresh stock before saving."
-                                : "Cannot save this quantity against the recorded stock. Review the stock balance and dispensing units before continuing."}</p>
+                                ? t("page.records.unableToVerifyStock")
+                                : t("page.records.cannotSaveQuantity")}</p>
                             ) : null}
-                            <a className="mt-1 inline-block underline" href="/inventory" target="_blank" rel="noopener noreferrer">Review inventory in a new tab</a>
+                            <a className="mt-1 inline-block underline" href="/inventory" target="_blank" rel="noopener noreferrer">{t("page.records.reviewInventoryNewTab")}</a>
                             <button type="button" className="ml-3 underline" disabled={linkedProductQuery.isFetching} onClick={() => void linkedProductQuery.refetch()}>
-                              {linkedProductQuery.isFetching ? "Checking stock…" : "Refresh stock"}
+                              {linkedProductQuery.isFetching ? t("page.records.checkingStock") : t("page.records.refreshStock")}
                             </button>
                           </div>
                         ) : null}
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Refills
+                          {t("page.records.refillsLabel")}
                         </label>
                         <Input
                           type="number"
@@ -2274,7 +2289,7 @@ function RecordsPageContent() {
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Start Date *
+                          {t("page.records.startDateLabel")}
                         </label>
                         <Input
                           type="date"
@@ -2290,7 +2305,7 @@ function RecordsPageContent() {
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          End Date
+                          {t("page.records.endDateLabel")}
                         </label>
                         <Input
                           type="date"
@@ -2306,7 +2321,7 @@ function RecordsPageContent() {
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Instructions
+                          {t("page.records.instructionsLabel")}
                         </label>
                         <Input
                           value={prescriptionForm.instructions}
@@ -2317,16 +2332,14 @@ function RecordsPageContent() {
                               instructions: e.target.value,
                             }))
                           }
-                          placeholder="Give with food"
+                          placeholder={t("page.records.instructionsPlaceholder")}
                         />
                       </div>
                     </div>
 
                     <div className="mt-4 space-y-3">
                       <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                        Controlled-substance recordkeeping is not automated.
-                        When applicable, complete the clinic&apos;s required
-                        controlled drug log separately.
+                        {t("page.records.controlledSubstanceNote")}
                       </p>
                       <PrescriptionSafetyPanel
                         medicationName={medicationNameForSafety}
@@ -2334,7 +2347,7 @@ function RecordsPageContent() {
                         errorMessage={
                           prescriptionSafety.error?.message ??
                           (prescriptionSafetyMissing
-                            ? "Please retry."
+                            ? t("page.records.pleaseRetry")
                             : undefined)
                         }
                         warnings={verifiedPrescriptionSafety?.warnings ?? []}
@@ -2356,8 +2369,7 @@ function RecordsPageContent() {
                             className="mt-0.5"
                           />
                           <span>
-                            Clinician reviewed and accepts these prescription
-                            safety warnings.
+                            {t("page.records.clinicianAcceptsWarnings")}
                           </span>
                         </label>
                       )}
@@ -2373,7 +2385,7 @@ function RecordsPageContent() {
                         {createPrescription.isPending ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : null}
-                        Save Prescription
+                        {t("page.records.savePrescription")}
                       </Button>
                       <Button
                         type="button"
@@ -2388,7 +2400,7 @@ function RecordsPageContent() {
                           );
                         }}
                       >
-                        Cancel
+                        {t("page.records.cancel")}
                       </Button>
                     </div>
                   </form>
@@ -2398,37 +2410,37 @@ function RecordsPageContent() {
                   <RecordsErrorPanel
                     message={
                       prescriptionsError
-                        ? `Unable to load prescriptions. ${prescriptionsError.message}`
-                        : "Unable to load prescriptions. Please retry."
+                        ? `${t("page.records.prescriptionsLoadError")} ${prescriptionsError.message}`
+                        : t("page.records.prescriptionsLoadErrorRetry")
                     }
                   />
                 ) : isLoadingPrescriptions ? (
-                  <RecordsLoadingPanel label="Loading prescriptions..." />
+                  <RecordsLoadingPanel label={t("page.records.loadingPrescriptions")} />
                 ) : prescriptionsList && prescriptionsList.length > 0 ? (
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/50">
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Medication
+                            {t("page.records.table.medication")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Dosage
+                            {t("page.records.table.dosage")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Frequency
+                            {t("page.records.table.frequency")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Inventory
+                            {t("page.records.table.inventory")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Status
+                            {t("page.records.table.status")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Refills
+                            {t("page.records.table.refills")}
                           </th>
                           <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                            Actions
+                            {t("page.records.table.actions")}
                           </th>
                         </tr>
                       </thead>
@@ -2451,7 +2463,7 @@ function RecordsPageContent() {
                                   {rx.productName}
                                   {rx.quantity != null ? (
                                     <span className="block text-xs">
-                                      Dispensed {rx.quantity}
+                                      {t("page.records.dispensed").replace("{n}", String(rx.quantity))}
                                     </span>
                                   ) : null}
                                 </span>
@@ -2479,8 +2491,8 @@ function RecordsPageContent() {
                                   size="sm"
                                   title={
                                     rx.effectiveStatus === "active"
-                                      ? "Print Label"
-                                      : "Only active prescriptions can print a dispensing label"
+                                      ? t("page.records.printLabel")
+                                      : t("page.records.printLabelDisabledTitle")
                                   }
                                   disabled={rx.effectiveStatus !== "active"}
                                   onClick={async () => {
@@ -2524,7 +2536,7 @@ function RecordsPageContent() {
                                   }}
                                 >
                                   <Tag className="mr-1 h-3.5 w-3.5" />
-                                  Print Label
+                                  {t("page.records.printLabel")}
                                 </Button>
                               </div>
                               <PrescriptionLifecycleControl
@@ -2553,7 +2565,7 @@ function RecordsPageContent() {
                     </table>
                   </div>
                 ) : (
-                  <EmptyState icon={Pill} title="No prescriptions yet" />
+                  <EmptyState icon={Pill} title={t("page.records.noPrescriptionsTitle")} />
                 )}
               </div>
             )}
@@ -2575,7 +2587,7 @@ function RecordsPageContent() {
                       }}
                     >
                       <Plus className="mr-2 h-4 w-4" />
-                      Add Problem
+                      {t("page.records.addProblem")}
                     </Button>
                   </div>
                 )}
@@ -2597,7 +2609,7 @@ function RecordsPageContent() {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Problem *
+                          {t("page.records.problemLabel")}
                         </label>
                         <Input
                           name="description"
@@ -2610,12 +2622,12 @@ function RecordsPageContent() {
                               description: e.target.value,
                             }))
                           }
-                          placeholder="e.g. Chronic otitis"
+                          placeholder={t("page.records.problemPlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Status
+                          {t("page.records.statusLabel")}
                         </label>
                         <select
                           name="status"
@@ -2637,7 +2649,7 @@ function RecordsPageContent() {
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Onset Date
+                          {t("page.records.onsetDateLabel")}
                         </label>
                         <Input
                           name="onsetDate"
@@ -2664,7 +2676,7 @@ function RecordsPageContent() {
                         className="h-11 sm:h-9"
                         disabled={!canSubmitProblem}
                       >
-                        {createProblem.isPending ? "Saving..." : "Save"}
+                        {createProblem.isPending ? t("page.records.saving") : t("page.records.save")}
                       </Button>
                       <Button
                         type="button"
@@ -2676,7 +2688,7 @@ function RecordsPageContent() {
                           setProblemForm(initialProblemForm());
                         }}
                       >
-                        Cancel
+                        {t("page.records.cancel")}
                       </Button>
                     </div>
                   </form>
@@ -2686,12 +2698,12 @@ function RecordsPageContent() {
                   <RecordsErrorPanel
                     message={
                       problemsError
-                        ? `Unable to load problems. ${problemsError.message}`
-                        : "Unable to load problems. Please retry."
+                        ? `${t("page.records.problemsLoadError")} ${problemsError.message}`
+                        : t("page.records.problemsLoadErrorRetry")
                     }
                   />
                 ) : isLoadingProblems ? (
-                  <RecordsLoadingPanel label="Loading problems..." />
+                  <RecordsLoadingPanel label={t("page.records.loadingProblems")} />
                 ) : problems && problems.length > 0 ? (
                   <div className="space-y-2">
                     {problems.map((problem) => (
@@ -2712,10 +2724,9 @@ function RecordsPageContent() {
                           </p>
                           {problem.onsetDate && (
                             <p className="text-xs text-muted-foreground mt-0.5">
-                              Onset:{" "}
-                              {formatClinicalDate(
-                                problem.onsetDate,
-                                recordsTimeZone
+                              {t("page.records.onset").replace(
+                                "{date}",
+                                formatClinicalDate(problem.onsetDate, recordsTimeZone),
                               )}
                             </p>
                           )}
@@ -2748,7 +2759,7 @@ function RecordsPageContent() {
                                     })
                                   }
                                 >
-                                  Reopen
+                                  {t("page.records.reopen")}
                                 </Button>
                               )}
                               {problem.status !== "chronic" && (
@@ -2764,7 +2775,7 @@ function RecordsPageContent() {
                                     })
                                   }
                                 >
-                                  Chronic
+                                  {t("page.records.chronic")}
                                 </Button>
                               )}
                               {problem.status !== "resolved" && (
@@ -2780,7 +2791,7 @@ function RecordsPageContent() {
                                     })
                                   }
                                 >
-                                  Resolve
+                                  {t("page.records.resolve")}
                                 </Button>
                               )}
                             </div>
@@ -2792,7 +2803,7 @@ function RecordsPageContent() {
                 ) : (
                   <EmptyState
                     icon={ClipboardList}
-                    title="No problems recorded"
+                    title={t("page.records.noProblemsTitle")}
                   />
                 )}
               </div>
@@ -2806,12 +2817,10 @@ function RecordsPageContent() {
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
                       <p className="font-medium">
-                        Manual lab entry only
+                        {t("page.records.manualLabEntryTitle")}
                       </p>
                       <p className="mt-1 text-xs leading-5 text-amber-900 dark:text-amber-200">
-                        Reference lab ordering is disabled until IDEXX, Antech,
-                        or Zoetis provider credentials and a real adapter are
-                        connected.
+                        {t("page.records.manualLabEntryDescription")}
                       </p>
                     </div>
                   </div>
@@ -2829,7 +2838,7 @@ function RecordsPageContent() {
                       }}
                     >
                       <Plus className="mr-2 h-4 w-4" />
-                      Add Manual Lab Result
+                      {t("page.records.addManualLabResult")}
                     </Button>
                   )}
                 </div>
@@ -2875,43 +2884,40 @@ function RecordsPageContent() {
                       <div className="space-y-3 rounded-md border border-blue-300 bg-blue-50 px-3 py-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
                         <div>
                           <p className="font-medium">
-                            Creating an attributed replacement
+                            {t("page.records.creatingAttributedReplacement")}
                           </p>
                           <p className="mt-1 text-xs">
-                            Source chart: {selectedPatient?.name ?? "Unknown"} · Correct destination: {replacementPatient?.name ?? "Choose a patient"}. Only the test name was copied. Deliberately review the destination and enter new values before saving; nothing is submitted automatically.
+                            {t("page.records.sourceChartNote")
+                              .replace("{source}", selectedPatient?.name ?? t("page.records.unknownPatient"))
+                              .replace("{destination}", replacementPatient?.name ?? t("page.records.chooseAPatient"))}
                           </p>
                           <p className="mt-2 text-xs">
-                            If the original visit is still open and this work
-                            was unbilled, a same-patient replacement creates new
-                            unresolved visit work. Prior charged or no-charge
-                            work stays unchanged and is not billed again.
-                            Closed-visit and wrong-patient replacements from this
-                            dashboard create no visit work.
+                            {t("page.records.openVisitUnbilledNote")}
                           </p>
                         </div>
                         <div className="rounded-md border border-blue-200 bg-background/80 p-3 text-foreground dark:border-blue-900">
                           <label className="block text-xs font-medium">
-                            Replacement patient
+                            {t("page.records.replacementPatientLabel")}
                             <Input
                               className="mt-1"
                               value={replacementPatientSearch}
                               onChange={(event) =>
                                 setReplacementPatientSearch(event.target.value)
                               }
-                              placeholder="Search another patient by name or owner"
+                              placeholder={t("page.records.searchAnotherPatientPlaceholder")}
                             />
                           </label>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Leave {selectedPatient?.name ?? "this patient"}{" "}
-                            selected for a same-patient correction, or search
-                            and deliberately choose the correct chart for a
-                            wrong-patient repair.
+                            {t("page.records.leaveSelectedNote").replace(
+                              "{name}",
+                              selectedPatient?.name ?? t("page.records.thisPatient"),
+                            )}
                           </p>
                           {canSearchReplacementPatients ? (
                             <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
                               {replacementPatientResults.isLoading ? (
                                 <p className="px-2 py-1 text-xs text-muted-foreground">
-                                  Searching patients…
+                                  {t("page.records.searchingPatients")}
                                 </p>
                               ) : replacementPatientResults.data?.length ? (
                                 replacementPatientResults.data.map((option) => (
@@ -2937,13 +2943,13 @@ function RecordsPageContent() {
                                         option.clientLastName,
                                       ]
                                         .filter(Boolean)
-                                        .join(" ") || "Owner unavailable"}
+                                        .join(" ") || t("page.records.ownerUnavailable")}
                                     </span>
                                   </button>
                                 ))
                               ) : (
                                 <p className="px-2 py-1 text-xs text-muted-foreground">
-                                  No matching patient found.
+                                  {t("page.records.noMatchingPatient")}
                                 </p>
                               )}
                             </div>
@@ -2954,7 +2960,7 @@ function RecordsPageContent() {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Test Name *
+                          {t("page.records.testNameLabel")}
                         </label>
                         <Input
                           name="testName"
@@ -2967,12 +2973,12 @@ function RecordsPageContent() {
                               testName: e.target.value,
                             }))
                           }
-                          placeholder="e.g. CBC"
+                          placeholder={t("page.records.testNamePlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Result Value
+                          {t("page.records.resultValueLabel")}
                         </label>
                         <Input
                           name="resultValue"
@@ -2984,7 +2990,7 @@ function RecordsPageContent() {
                               resultValue: e.target.value,
                             }))
                           }
-                          placeholder="e.g. 12.5"
+                          placeholder={t("page.records.resultValuePlaceholder")}
                         />
                       </div>
                       <div>
@@ -2992,7 +2998,7 @@ function RecordsPageContent() {
                           htmlFor="lab-result-flag"
                           className="block text-xs font-medium text-muted-foreground mb-1"
                         >
-                          Clinical flag
+                          {t("page.records.clinicalFlagLabel")}
                         </label>
                         <select
                           id="lab-result-flag"
@@ -3006,15 +3012,15 @@ function RecordsPageContent() {
                           }
                           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <option value="unknown">Not assessed</option>
-                          <option value="normal">Normal</option>
-                          <option value="abnormal">Abnormal</option>
-                          <option value="critical">Critical</option>
+                          <option value="unknown">{t("page.records.flag.unknown")}</option>
+                          <option value="normal">{t("page.records.flag.normal")}</option>
+                          <option value="abnormal">{t("page.records.flag.abnormal")}</option>
+                          <option value="critical">{t("page.records.flag.critical")}</option>
                         </select>
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Unit
+                          {t("page.records.unitLabel")}
                         </label>
                         <Input
                           name="unit"
@@ -3026,12 +3032,12 @@ function RecordsPageContent() {
                               unit: e.target.value,
                             }))
                           }
-                          placeholder="e.g. mg/dL"
+                          placeholder={t("page.records.unitPlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Ref. Range Low
+                          {t("page.records.refRangeLowLabel")}
                         </label>
                         <Input
                           name="referenceRangeLow"
@@ -3056,7 +3062,7 @@ function RecordsPageContent() {
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Ref. Range High
+                          {t("page.records.refRangeHighLabel")}
                         </label>
                         <Input
                           name="referenceRangeHigh"
@@ -3086,8 +3092,8 @@ function RecordsPageContent() {
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {replacesLabResultId
-                        ? "Enter a fresh result value to create a completed replacement and send it to the clinic Lab Inbox for review. A replacement cannot be saved as an empty pending result."
-                        : "Entering a value records this result as completed and sends it to the clinic Lab Inbox for review. A result without values stays pending."}
+                        ? t("page.records.replacementSubmitNote")
+                        : t("page.records.newResultSubmitNote")}
                     </p>
                     <div className="flex gap-2">
                       <Button
@@ -3096,7 +3102,7 @@ function RecordsPageContent() {
                         className="h-11 sm:h-9"
                         disabled={!canSubmitLabResult}
                       >
-                        {createLabResult.isPending ? "Saving..." : "Save"}
+                        {createLabResult.isPending ? t("page.records.saving") : t("page.records.save")}
                       </Button>
                       <Button
                         type="button"
@@ -3118,7 +3124,7 @@ function RecordsPageContent() {
                           labResultCreationOperationId.current = null;
                         }}
                       >
-                        Cancel
+                        {t("page.records.cancel")}
                       </Button>
                     </div>
                   </form>
@@ -3128,12 +3134,12 @@ function RecordsPageContent() {
                   <RecordsErrorPanel
                     message={
                       labResultsError
-                        ? `Unable to load lab results. ${labResultsError.message}`
-                        : "Unable to load lab results. Please retry."
+                        ? `${t("page.records.labResultsLoadError")} ${labResultsError.message}`
+                        : t("page.records.labResultsLoadErrorRetry")
                     }
                   />
                 ) : isLoadingLabResults ? (
-                  <RecordsLoadingPanel label="Loading lab results..." />
+                  <RecordsLoadingPanel label={t("page.records.loadingLabResults")} />
                 ) : labResultsList && labResultsList.length > 0 ? (
                   <div className="space-y-4">
                     {labTrendGroups.length > 0 && (
@@ -3144,31 +3150,31 @@ function RecordsPageContent() {
                         <thead>
                           <tr className="border-b border-border bg-muted/50">
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Test Name
+                              {t("page.records.table.testName")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Result
+                              {t("page.records.table.result")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Unit
+                              {t("page.records.unitLabel")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Reference Range
+                              {t("page.records.table.referenceRange")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Status
+                              {t("page.records.table.status")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Review evidence
+                              {t("page.records.table.reviewEvidence")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Ordered By
+                              {t("page.records.table.orderedBy")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Date
+                              {t("page.records.table.date")}
                             </th>
                             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                              Actions
+                              {t("page.records.table.actions")}
                             </th>
                           </tr>
                         </thead>
@@ -3196,7 +3202,7 @@ function RecordsPageContent() {
                                       href={`/records?patientId=${lab.replacesLabResultPatientId ?? patientId}&tab=labResults#lab-result-${lab.replacesLabResultId}`}
                                       className="mt-1 block text-xs font-normal text-primary hover:underline"
                                     >
-                                      Replaces entered-in-error result
+                                      {t("page.records.replacesEnteredInError")}
                                     </a>
                                   ) : null}
                                   {lab.replacementLabResultId ? (
@@ -3204,7 +3210,7 @@ function RecordsPageContent() {
                                       href={`/records?patientId=${lab.replacementLabResultPatientId ?? patientId}&tab=labResults#lab-result-${lab.replacementLabResultId}`}
                                       className="mt-1 block text-xs font-normal text-primary hover:underline"
                                     >
-                                      View replacement result
+                                      {t("page.records.viewReplacementResult")}
                                     </a>
                                   ) : null}
                                 </td>
@@ -3254,19 +3260,23 @@ function RecordsPageContent() {
                                 <td className="px-4 py-3 text-xs text-muted-foreground">
                                   {lab.completedAt ? (
                                     <span className="block">
-                                      Completed {formatClinicalDate(lab.completedAt, recordsTimeZone)} · {lab.completionActorName ?? "actor unavailable (legacy)"}
+                                      {t("page.records.completed")
+                                        .replace("{date}", formatClinicalDate(lab.completedAt, recordsTimeZone))
+                                        .replace("{actor}", lab.completionActorName ?? t("page.records.actorUnavailable"))}
                                     </span>
                                   ) : (
-                                    "Awaiting values"
+                                    t("page.records.awaitingValues")
                                   )}
                                   {lab.reviewedAt ? (
                                     <span className="mt-1 block">
-                                      Reviewed {formatClinicalDate(lab.reviewedAt, recordsTimeZone)}{lab.reviewedByName ? ` by ${lab.reviewedByName}` : ""}
+                                      {t("page.records.reviewed")
+                                        .replace("{date}", formatClinicalDate(lab.reviewedAt, recordsTimeZone))
+                                        .replace("{by}", lab.reviewedByName ? t("page.records.reviewedBy").replace("{name}", lab.reviewedByName) : "")}
                                     </span>
                                   ) : null}
                                   {lab.followUpStatus === "open" ? (
                                     <span className="mt-1 block font-medium text-amber-700 dark:text-amber-300">
-                                      Follow-up: {lab.followUpAssigneeName ?? "assigned"}
+                                      {t("page.records.followUp").replace("{name}", lab.followUpAssigneeName ?? t("page.records.assigned"))}
                                     </span>
                                   ) : null}
                                 </td>
@@ -3343,7 +3353,7 @@ function RecordsPageContent() {
                                               null;
                                           }}
                                         >
-                                          Create replacement
+                                          {t("page.records.createReplacement")}
                                         </Button>
                                       ) : null}
                                     </div>
@@ -3373,7 +3383,7 @@ function RecordsPageContent() {
                                             updateLabResultStatus.isPending
                                           }
                                         >
-                                          Mark Reviewed
+                                          {t("page.records.markReviewed")}
                                         </Button>
                                       ) : lab.status === "completed" &&
                                         lab.resultFlag === "critical" &&
@@ -3381,13 +3391,13 @@ function RecordsPageContent() {
                                         canManageLabResults ? (
                                         <Button asChild variant="ghost" size="sm">
                                           <Link href={`/lab-results?resultId=${lab.id}`}>
-                                            Assign follow-up
+                                            {t("page.records.assignFollowUp")}
                                           </Link>
                                         </Button>
                                       ) : lab.status === "pending" && canManageLabResults ? (
                                         <Button asChild variant="ghost" size="sm">
                                           <Link href={`/lab-results?resultId=${lab.id}`}>
-                                            Open selected result
+                                            {t("page.records.openSelectedResult")}
                                           </Link>
                                         </Button>
                                       ) : null}
@@ -3396,7 +3406,7 @@ function RecordsPageContent() {
                                         correction={null}
                                         canCorrect={canCorrectClinicalRecords}
                                         isPending={correctLabResult.isPending}
-                                        description="The original result and immutable event evidence remain permanently visible in chart history. It will leave the active Lab Inbox, trends, and follow-up workflows. Unresolved unbilled visit work is voided; charged or no-charge financial history is never changed. Create an attributed replacement after confirming this correction."
+                                        description={t("page.records.voidLabDescription")}
                                         onCorrect={async (reason) => {
                                           let operationId =
                                             labCorrectionOperationIds.current.get(
@@ -3428,7 +3438,7 @@ function RecordsPageContent() {
                     </div>
                   </div>
                 ) : (
-                  <EmptyState icon={FlaskConical} title="No lab results yet" />
+                  <EmptyState icon={FlaskConical} title={t("page.records.noLabResultsTitle")} />
                 )}
               </div>
             )}
@@ -3449,7 +3459,7 @@ function RecordsPageContent() {
                       }}
                     >
                       <Plus className="mr-2 h-4 w-4" />
-                      Add Procedure
+                      {t("page.records.addProcedure")}
                     </Button>
                   </div>
                 )}
@@ -3480,7 +3490,7 @@ function RecordsPageContent() {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Name *
+                          {t("page.records.nameLabel")}
                         </label>
                         <Input
                           name="name"
@@ -3493,12 +3503,12 @@ function RecordsPageContent() {
                               name: e.target.value,
                             }))
                           }
-                          placeholder="e.g. Dental Prophylaxis"
+                          placeholder={t("page.records.namePlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Duration (minutes)
+                          {t("page.records.durationMinutesLabel")}
                         </label>
                         <Input
                           name="durationMinutes"
@@ -3518,12 +3528,12 @@ function RecordsPageContent() {
                               durationMinutes: e.target.value,
                             }))
                           }
-                          placeholder="e.g. 45"
+                          placeholder={t("page.records.durationMinutesPlaceholder")}
                         />
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Description
+                          {t("page.records.descriptionLabel")}
                         </label>
                         <Input
                           name="description"
@@ -3535,12 +3545,12 @@ function RecordsPageContent() {
                               description: e.target.value,
                             }))
                           }
-                          placeholder="Brief description of the procedure"
+                          placeholder={t("page.records.descriptionPlaceholder")}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Anesthesia Used
+                          {t("page.records.anesthesiaUsedLabel")}
                         </label>
                         <Input
                           name="anesthesiaUsed"
@@ -3552,12 +3562,12 @@ function RecordsPageContent() {
                               anesthesiaUsed: e.target.value,
                             }))
                           }
-                          placeholder="e.g. Isoflurane"
+                          placeholder={t("page.records.anesthesiaPlaceholder")}
                         />
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
-                          Notes
+                          {t("page.records.notesLabel")}
                         </label>
                         <Input
                           name="notes"
@@ -3569,7 +3579,7 @@ function RecordsPageContent() {
                               notes: e.target.value,
                             }))
                           }
-                          placeholder="Additional notes"
+                          placeholder={t("page.records.notesPlaceholder")}
                         />
                       </div>
                     </div>
@@ -3580,7 +3590,7 @@ function RecordsPageContent() {
                         className="h-11 sm:h-9"
                         disabled={!canSubmitProcedure}
                       >
-                        {createProcedure.isPending ? "Saving..." : "Save"}
+                        {createProcedure.isPending ? t("page.records.saving") : t("page.records.save")}
                       </Button>
                       <Button
                         type="button"
@@ -3592,7 +3602,7 @@ function RecordsPageContent() {
                           setProcedureForm(initialProcedureForm());
                         }}
                       >
-                        Cancel
+                        {t("page.records.cancel")}
                       </Button>
                     </div>
                   </form>
@@ -3602,31 +3612,31 @@ function RecordsPageContent() {
                   <RecordsErrorPanel
                     message={
                       proceduresError
-                        ? `Unable to load procedures. ${proceduresError.message}`
-                        : "Unable to load procedures. Please retry."
+                        ? `${t("page.records.proceduresLoadError")} ${proceduresError.message}`
+                        : t("page.records.proceduresLoadErrorRetry")
                     }
                   />
                 ) : isLoadingProcedures ? (
-                  <RecordsLoadingPanel label="Loading procedures..." />
+                  <RecordsLoadingPanel label={t("page.records.loadingProcedures")} />
                 ) : proceduresList && proceduresList.length > 0 ? (
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/50">
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Name
+                            {t("page.records.table.name")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Performed By
+                            {t("page.records.table.performedBy")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Duration
+                            {t("page.records.table.duration")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Anesthesia
+                            {t("page.records.table.anesthesia")}
                           </th>
                           <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                            Date
+                            {t("page.records.table.date")}
                           </th>
                         </tr>
                       </thead>
@@ -3649,7 +3659,7 @@ function RecordsPageContent() {
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">
                               {proc.durationMinutes
-                                ? `${proc.durationMinutes} min`
+                                ? t("page.records.durationMinutesValue").replace("{n}", String(proc.durationMinutes))
                                 : "--"}
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">
@@ -3669,7 +3679,7 @@ function RecordsPageContent() {
                     </table>
                   </div>
                 ) : (
-                  <EmptyState icon={Scissors} title="No procedures recorded" />
+                  <EmptyState icon={Scissors} title={t("page.records.noProceduresTitle")} />
                 )}
               </div>
             )}
@@ -3684,7 +3694,7 @@ function RecordsPageContent() {
         <EmptyState
           className="mt-6"
           icon={Search}
-          title="Search for a patient above to view their medical records"
+          title={t("page.records.searchPromptTitle")}
         />
       )}
     </div>
@@ -3692,8 +3702,9 @@ function RecordsPageContent() {
 }
 
 export default function RecordsPage() {
+  const { t } = useLocale();
   return (
-    <Suspense fallback={<RecordsLoadingPanel label="Loading records..." />}>
+    <Suspense fallback={<RecordsLoadingPanel label={t("page.records.loadingRecords")} />}>
       <RecordsPageContent />
     </Suspense>
   );

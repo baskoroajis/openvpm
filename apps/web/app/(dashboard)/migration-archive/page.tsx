@@ -28,16 +28,17 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/common/empty-state";
 import type { AppRouter } from "@/server/routers/_app";
 import { MigrationReviewChecklist } from "@/components/migration/migration-review-checklist";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 const PAGE_SIZE = 50;
 
 const sections = [
-  { id: "contacts", label: "Co-owners", icon: Users },
-  { id: "appointments", label: "Appointments", icon: CalendarClock },
-  { id: "medications", label: "Medications", icon: Pill },
-  { id: "labs", label: "Labs", icon: FlaskConical },
-  { id: "financial", label: "Financial", icon: Receipt },
-  { id: "documents", label: "Documents", icon: FileText },
+  { id: "contacts", labelKey: "page.migrationArchive.section.contacts", icon: Users },
+  { id: "appointments", labelKey: "page.migrationArchive.section.appointments", icon: CalendarClock },
+  { id: "medications", labelKey: "page.migrationArchive.section.medications", icon: Pill },
+  { id: "labs", labelKey: "page.migrationArchive.section.labs", icon: FlaskConical },
+  { id: "financial", labelKey: "page.migrationArchive.section.financial", icon: Receipt },
+  { id: "documents", labelKey: "page.migrationArchive.section.documents", icon: FileText },
 ] as const;
 
 type ArchiveSection = (typeof sections)[number]["id"];
@@ -63,6 +64,7 @@ function titleCase(value: string): string {
 }
 
 export default function MigrationArchivePage() {
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const [section, setSection] = useState<ArchiveSection>("contacts");
   const [query, setQuery] = useState("");
@@ -87,6 +89,7 @@ export default function MigrationArchivePage() {
   }, [section, query]);
 
   const activeSection = sections.find((item) => item.id === section)!;
+  const activeSectionLabel = t(activeSection.labelKey).toLowerCase();
   const totalPages = Math.max(
     1,
     Math.ceil((list.data?.total ?? 0) / PAGE_SIZE),
@@ -95,39 +98,54 @@ export default function MigrationArchivePage() {
     const data = summary.data;
     return [
       {
-        label: "Co-owners",
+        label: t("page.migrationArchive.card.coOwners"),
         value: data?.contacts.total,
-        note: `${metric(data?.contacts.needsReview)} need matching`,
+        note: t("page.migrationArchive.note.needMatching").replace(
+          "{n}",
+          metric(data?.contacts.needsReview),
+        ),
       },
       {
-        label: "Appointments",
+        label: t("page.migrationArchive.card.appointments"),
         value: data?.appointments.total,
-        note: "Reference history",
+        note: t("page.migrationArchive.note.referenceHistory"),
       },
       {
-        label: "Prescriptions",
+        label: t("page.migrationArchive.card.prescriptions"),
         value: data?.medications.total,
-        note: `${metric(data?.medications.fills)} fills preserved`,
+        note: t("page.migrationArchive.note.fillsPreserved").replace(
+          "{n}",
+          metric(data?.medications.fills),
+        ),
       },
       {
-        label: "Lab reports",
+        label: t("page.migrationArchive.card.labReports"),
         value: data?.labs.total,
-        note: `${metric(data?.labs.needsReview)} need review`,
+        note: t("page.migrationArchive.note.needReview").replace(
+          "{n}",
+          metric(data?.labs.needsReview),
+        ),
       },
       {
-        label: "Financial documents",
+        label: t("page.migrationArchive.card.financialDocuments"),
         value: data?.financial.total,
         note: data
-          ? `${formatCurrency(data.financial.openBalance)} historical balance`
-          : "Historical reference",
+          ? t("page.migrationArchive.note.historicalBalance").replace(
+              "{amount}",
+              formatCurrency(data.financial.openBalance),
+            )
+          : t("page.migrationArchive.note.historicalReference"),
       },
       {
-        label: "Documents",
+        label: t("page.migrationArchive.card.documents"),
         value: data?.documents.total,
-        note: `${metric(data?.documents.needsReview)} need linking`,
+        note: t("page.migrationArchive.note.needLinking").replace(
+          "{n}",
+          metric(data?.documents.needsReview),
+        ),
       },
     ];
-  }, [formatCurrency, summary.data]);
+  }, [formatCurrency, summary.data, t]);
 
   return (
     <div className="space-y-6">
@@ -135,17 +153,14 @@ export default function MigrationArchivePage() {
         <div className="flex items-center gap-2 text-primary">
           <Archive className="h-5 w-5" aria-hidden="true" />
           <span className="text-sm font-semibold uppercase tracking-wide">
-            Imported history
+            {t("page.migrationArchive.badge")}
           </span>
         </div>
         <h2 className="font-heading text-2xl font-semibold tracking-tight">
-          Clinic archive
+          {t("page.migrationArchive.heading")}
         </h2>
         <p className="max-w-4xl text-sm leading-6 text-muted-foreground">
-          Source-attributed history from a prior system. These records support
-          clinical and business context, but they do not silently create live
-          appointments, dispense inventory, change accounts receivable, or
-          authorize client communication.
+          {t("page.migrationArchive.subheading")}
         </p>
       </header>
 
@@ -155,19 +170,19 @@ export default function MigrationArchivePage() {
         <section aria-labelledby="practice-data-heading" className="space-y-3">
           <div>
             <h3 id="practice-data-heading" className="font-heading text-lg font-semibold">
-              Practice data snapshot
+              {t("page.migrationArchive.snapshot.heading")}
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Use these totals as a reasonableness check, then sample the records below.
+              {t("page.migrationArchive.snapshot.subheading")}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             {[
-              ["Clients", summary.data.practiceData.clients],
-              ["Patients", summary.data.practiceData.patients],
-              ["Open reminders", summary.data.practiceData.openReminders],
-              ["Services", summary.data.practiceData.services],
-              ["Products", summary.data.practiceData.products],
+              [t("page.migrationArchive.snapshot.clients"), summary.data.practiceData.clients],
+              [t("page.migrationArchive.snapshot.patients"), summary.data.practiceData.patients],
+              [t("page.migrationArchive.snapshot.openReminders"), summary.data.practiceData.openReminders],
+              [t("page.migrationArchive.snapshot.services"), summary.data.practiceData.services],
+              [t("page.migrationArchive.snapshot.products"), summary.data.practiceData.products],
             ].map(([label, value]) => (
               <Card key={String(label)}>
                 <CardContent className="p-4">
@@ -194,13 +209,13 @@ export default function MigrationArchivePage() {
       ) : summary.error ? (
         <EmptyState
           icon={AlertTriangle}
-          title="Could not load the archive summary"
+          title={t("page.migrationArchive.summaryError")}
           description={summary.error.message}
-          action={{ label: "Retry", onClick: () => summary.refetch() }}
+          action={{ label: t("page.migrationArchive.retry"), onClick: () => summary.refetch() }}
         />
       ) : (
         <section
-          aria-label="Imported history totals"
+          aria-label={t("page.migrationArchive.totalsAriaLabel")}
           className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
         >
           {summaryCards.map((card) => (
@@ -224,15 +239,14 @@ export default function MigrationArchivePage() {
       <Card>
         <CardHeader className="space-y-4">
           <div>
-            <CardTitle>Browse imported records</CardTitle>
+            <CardTitle>{t("page.migrationArchive.browseTitle")}</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              Search by the clinic-facing names and labels already stored in
-              this practice. Source identifiers stay out of the interface.
+              {t("page.migrationArchive.browseSubtitle")}
             </p>
           </div>
           <div
             role="tablist"
-            aria-label="Imported history sections"
+            aria-label={t("page.migrationArchive.tablistAriaLabel")}
             className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1"
           >
             {sections.map((item) => (
@@ -251,7 +265,7 @@ export default function MigrationArchivePage() {
                 onClick={() => setSection(item.id)}
               >
                 <item.icon className="h-4 w-4" aria-hidden="true" />
-                {item.label}
+                {t(item.labelKey)}
               </button>
             ))}
           </div>
@@ -261,10 +275,10 @@ export default function MigrationArchivePage() {
               aria-hidden="true"
             />
             <Input
-              aria-label={`Search ${activeSection.label.toLowerCase()}`}
+              aria-label={t("page.migrationArchive.searchAria").replace("{section}", activeSectionLabel)}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={`Search ${activeSection.label.toLowerCase()}`}
+              placeholder={t("page.migrationArchive.searchPlaceholder").replace("{section}", activeSectionLabel)}
               className="pl-9"
             />
           </div>
@@ -287,23 +301,23 @@ export default function MigrationArchivePage() {
                     className="h-4 w-4 animate-spin"
                     aria-hidden="true"
                   />
-                  Loading {activeSection.label.toLowerCase()}…
+                  {t("page.migrationArchive.loading").replace("{section}", activeSectionLabel)}
                 </div>
               ) : list.error ? (
                 <EmptyState
                   icon={AlertTriangle}
-                  title={`Could not load ${activeSection.label.toLowerCase()}`}
+                  title={t("page.migrationArchive.loadErrorTitle").replace("{section}", activeSectionLabel)}
                   description={list.error.message}
-                  action={{ label: "Retry", onClick: () => list.refetch() }}
+                  action={{ label: t("page.migrationArchive.retry"), onClick: () => list.refetch() }}
                 />
               ) : list.data?.items.length === 0 ? (
                 <EmptyState
                   icon={activeSection.icon}
-                  title={query ? "No matching records" : "Nothing imported yet"}
+                  title={query ? t("page.migrationArchive.emptySearchTitle") : t("page.migrationArchive.emptyTitle")}
                   description={
                     query
-                      ? "Try a broader search term."
-                      : `No ${activeSection.label.toLowerCase()} have been added to this archive.`
+                      ? t("page.migrationArchive.emptySearchDescription")
+                      : t("page.migrationArchive.emptyDescription").replace("{section}", activeSectionLabel)
                   }
                 />
               ) : (
@@ -326,7 +340,7 @@ export default function MigrationArchivePage() {
                               }
                             >
                               {item.needsReview
-                                ? "Needs review"
+                                ? t("page.migrationArchive.needsReview")
                                 : titleCase(item.status)}
                             </Badge>
                           </div>
@@ -351,7 +365,7 @@ export default function MigrationArchivePage() {
                                   href={`/patients/${item.patientId}`}
                                   className="font-medium text-primary underline-offset-4 hover:underline"
                                 >
-                                  Open patient
+                                  {t("page.migrationArchive.openPatient")}
                                 </Link>
                               ) : null}
                               {item.clientId ? (
@@ -359,7 +373,7 @@ export default function MigrationArchivePage() {
                                   href={`/clients/${item.clientId}`}
                                   className="font-medium text-primary underline-offset-4 hover:underline"
                                 >
-                                  Open client
+                                  {t("page.migrationArchive.openClient")}
                                 </Link>
                               ) : null}
                             </div>
@@ -372,7 +386,7 @@ export default function MigrationArchivePage() {
                                 rel="noopener noreferrer"
                                 className="inline-flex min-h-9 items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                               >
-                                Open document
+                                {t("page.migrationArchive.openDocument")}
                               </Link>
                             </div>
                           ) : null}
@@ -384,7 +398,7 @@ export default function MigrationArchivePage() {
                                 {formatCurrency(item.amount)}
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                {formatCurrency(item.balance)} balance
+                                {t("page.migrationArchive.balance").replace("{amount}", formatCurrency(item.balance))}
                               </p>
                             </div>
                           ) : null}
@@ -402,8 +416,8 @@ export default function MigrationArchivePage() {
                               }
                             >
                               {selectedId === item.id
-                                ? "Close details"
-                                : "View details"}
+                                ? t("page.migrationArchive.closeDetails")
+                                : t("page.migrationArchive.viewDetails")}
                             </Button>
                           ) : null}
                         </div>
@@ -416,9 +430,10 @@ export default function MigrationArchivePage() {
               {list.data && list.data.total > 0 ? (
                 <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-sm text-muted-foreground">
-                    Showing {page * PAGE_SIZE + 1}–
-                    {Math.min((page + 1) * PAGE_SIZE, list.data.total)} of{" "}
-                    {metric(list.data.total)}
+                    {t("page.migrationArchive.showing")
+                      .replace("{from}", String(page * PAGE_SIZE + 1))
+                      .replace("{to}", String(Math.min((page + 1) * PAGE_SIZE, list.data.total)))
+                      .replace("{total}", metric(list.data.total))}
                   </p>
                   <div className="flex items-center gap-2">
                     <Button
@@ -433,7 +448,7 @@ export default function MigrationArchivePage() {
                         className="mr-1 h-4 w-4"
                         aria-hidden="true"
                       />
-                      Previous
+                      {t("page.migrationArchive.previous")}
                     </Button>
                     <span className="text-sm tabular-nums text-muted-foreground">
                       {page + 1} / {totalPages}
@@ -444,7 +459,7 @@ export default function MigrationArchivePage() {
                       disabled={page + 1 >= totalPages}
                       onClick={() => setPage((current) => current + 1)}
                     >
-                      Next
+                      {t("page.migrationArchive.next")}
                       <ChevronRight
                         className="ml-1 h-4 w-4"
                         aria-hidden="true"
@@ -456,12 +471,12 @@ export default function MigrationArchivePage() {
             </div>
 
             {selectedId && canExpand ? (
-              <aside aria-label="Imported record details" className="min-w-0">
+              <aside aria-label={t("page.migrationArchive.detailsAriaLabel")} className="min-w-0">
                 <Card className="sticky top-4">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                       <ClipboardList className="h-4 w-4" aria-hidden="true" />
-                      Source detail
+                      {t("page.migrationArchive.sourceDetail")}
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -483,33 +498,26 @@ export default function MigrationArchivePage() {
         <Card>
           <CardHeader>
             <CardTitle id="archive-boundaries-heading">
-              How imported records behave
+              {t("page.migrationArchive.boundariesHeading")}
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-5 text-sm md:grid-cols-3">
             <div>
-              <p className="font-medium">Ready as history</p>
+              <p className="font-medium">{t("page.migrationArchive.readyTitle")}</p>
               <p className="mt-1 leading-6 text-muted-foreground">
-                Prior appointments, prescriptions, fills, lab reports, and
-                financial documents are searchable reference records. They do
-                not become upcoming visits, active prescriptions, or current
-                receivables.
+                {t("page.migrationArchive.readyDescription")}
               </p>
             </div>
             <div>
-              <p className="font-medium">Review before relying on it</p>
+              <p className="font-medium">{t("page.migrationArchive.reviewTitle")}</p>
               <p className="mt-1 leading-6 text-muted-foreground">
-                Items marked Needs review lack an exact source relationship.
-                Verify the clinic, client, or patient match before using them
-                for care or business decisions.
+                {t("page.migrationArchive.reviewDescription")}
               </p>
             </div>
             <div>
-              <p className="font-medium">Never restored automatically</p>
+              <p className="font-medium">{t("page.migrationArchive.neverRestoredTitle")}</p>
               <p className="mt-1 leading-6 text-muted-foreground">
-                Staff access, passwords, messaging consent, send queues,
-                accounts-receivable balances, and stock counts require a fresh
-                OpenVPM decision or reviewed opening value.
+                {t("page.migrationArchive.neverRestoredDescription")}
               </p>
             </div>
           </CardContent>
@@ -530,18 +538,19 @@ function ArchiveDetail({
   errorMessage?: string;
   formatCurrency: (value: string | number | null | undefined) => string;
 }) {
+  const { t } = useLocale();
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Loading detail…
+        {t("page.migrationArchive.loadingDetail")}
       </div>
     );
   }
   if (errorMessage || !data) {
     return (
       <p className="text-sm text-destructive">
-        {errorMessage ?? "Detail is unavailable."}
+        {errorMessage ?? t("page.migrationArchive.detailUnavailable")}
       </p>
     );
   }
@@ -559,16 +568,16 @@ function ArchiveDetail({
         ) : null}
         <dl className="grid grid-cols-2 gap-3">
           <div>
-            <dt className="text-xs text-muted-foreground">Quantity</dt>
+            <dt className="text-xs text-muted-foreground">{t("page.migrationArchive.quantity")}</dt>
             <dd>{data.record.quantity ?? "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Refills written</dt>
+            <dt className="text-xs text-muted-foreground">{t("page.migrationArchive.refillsWritten")}</dt>
             <dd>{data.record.refillCount ?? "—"}</dd>
           </div>
         </dl>
         <div>
-          <p className="font-medium">Fill history</p>
+          <p className="font-medium">{t("page.migrationArchive.fillHistory")}</p>
           {data.entries.length ? (
             <ul className="mt-2 divide-y divide-border rounded-md border border-border">
               {data.entries.map((entry) => (
@@ -576,12 +585,12 @@ function ArchiveDetail({
                   <p>
                     {entry.occurredAt
                       ? formatDate(entry.occurredAt.toISOString())
-                      : "Date unavailable"}
+                      : t("page.migrationArchive.dateUnavailable")}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {entry.quantity
-                      ? `Quantity ${entry.quantity}`
-                      : "Quantity unavailable"}
+                      ? t("page.migrationArchive.quantityValue").replace("{n}", String(entry.quantity))
+                      : t("page.migrationArchive.quantityUnavailable")}
                     {entry.status ? ` · ${entry.status}` : ""}
                   </p>
                 </li>
@@ -589,7 +598,7 @@ function ArchiveDetail({
             </ul>
           ) : (
             <p className="mt-1 text-muted-foreground">
-              No fills in the source export.
+              {t("page.migrationArchive.noFills")}
             </p>
           )}
         </div>
@@ -601,10 +610,10 @@ function ArchiveDetail({
       <div className="space-y-4 text-sm">
         <div>
           <p className="font-medium">
-            {data.record.title ?? "Imported lab report"}
+            {data.record.title ?? t("page.migrationArchive.importedLabReport")}
           </p>
           <p className="text-muted-foreground">
-            {data.record.patientName ?? "Patient match needs review"}
+            {data.record.patientName ?? t("page.migrationArchive.patientMatchNeedsReview")}
           </p>
         </div>
         {data.record.summary ? (
@@ -623,8 +632,7 @@ function ArchiveDetail({
           </ul>
         ) : (
           <p className="rounded-md border border-dashed border-border p-3 text-muted-foreground">
-            The source supplied this as an unstructured report. Its verified
-            document is preserved separately.
+            {t("page.migrationArchive.unstructuredReport")}
           </p>
         )}
       </div>
@@ -640,16 +648,16 @@ function ArchiveDetail({
       </div>
       <dl className="grid grid-cols-2 gap-3">
         <div>
-          <dt className="text-xs text-muted-foreground">Total</dt>
+          <dt className="text-xs text-muted-foreground">{t("page.migrationArchive.total")}</dt>
           <dd className="font-medium">{formatCurrency(data.record.total)}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Historical balance</dt>
+          <dt className="text-xs text-muted-foreground">{t("page.migrationArchive.historicalBalanceLabel")}</dt>
           <dd className="font-medium">{formatCurrency(data.record.balance)}</dd>
         </div>
       </dl>
       <div>
-        <p className="font-medium">Line items</p>
+        <p className="font-medium">{t("page.migrationArchive.lineItems")}</p>
         <ul className="mt-2 divide-y divide-border rounded-md border border-border">
           {data.entries.map((entry) => (
             <li key={entry.id} className="flex justify-between gap-3 p-3">
@@ -668,7 +676,7 @@ function ArchiveDetail({
       </div>
       {data.allocations.length ? (
         <div>
-          <p className="font-medium">Payment allocations</p>
+          <p className="font-medium">{t("page.migrationArchive.paymentAllocations")}</p>
           <ul className="mt-2 space-y-2 text-muted-foreground">
             {data.allocations.map((allocation) => (
               <li key={allocation.id}>

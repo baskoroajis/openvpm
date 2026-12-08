@@ -17,15 +17,11 @@ import {
   PATIENT_SPECIES_OPTIONS,
   type PatientSpecies,
 } from "@/lib/patients/species";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 const speciesEmoji: Record<string, string> = PATIENT_SPECIES_EMOJI;
 
 type SpeciesFilter = "" | PatientSpecies;
-
-const speciesOptions: Array<{ value: SpeciesFilter; label: string }> = [
-  { value: "", label: "All Species" },
-  ...PATIENT_SPECIES_OPTIONS,
-];
 
 function canManagePatientsRole(role?: string | null): boolean {
   return (
@@ -49,9 +45,14 @@ function formatSex(sex: string | null): string {
 
 export default function PatientsPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const { data: session } = useSession();
   const [search, setSearch] = useState("");
   const [species, setSpecies] = useState<SpeciesFilter>("");
+  const speciesOptions: Array<{ value: SpeciesFilter; label: string }> = [
+    { value: "", label: t("page.patients.allSpecies") },
+    ...PATIENT_SPECIES_OPTIONS,
+  ];
   const trimmedSearch = search.trim();
   const hasSearch = trimmedSearch.length > 0;
   const hasFilters = hasSearch || Boolean(species);
@@ -70,9 +71,9 @@ export default function PatientsPage() {
     <div>
       <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Patients</h2>
+          <h2 className="font-heading text-xl font-semibold">{t("page.patients.heading")}</h2>
           <p className="text-sm text-muted-foreground">
-            Manage patient records
+            {t("page.patients.subheading")}
           </p>
         </div>
         <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
@@ -83,7 +84,7 @@ export default function PatientsPage() {
               className="h-11 w-full sm:h-10 sm:w-auto"
             >
               <GitMerge className="mr-2 h-4 w-4" />
-              Review duplicates
+              {t("page.patients.reviewDuplicates")}
             </Button>
           ) : null}
           {canManagePatients && (
@@ -92,7 +93,7 @@ export default function PatientsPage() {
               className="h-11 w-full sm:h-10 sm:w-auto"
             >
               <Plus className="mr-2 h-4 w-4" />
-              New Patient
+              {t("page.patients.newPatient")}
             </Button>
           )}
         </div>
@@ -102,7 +103,7 @@ export default function PatientsPage() {
         <div className="relative w-full min-w-0 sm:max-w-sm sm:flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search patients or owners..."
+            placeholder={t("page.patients.searchPlaceholder")}
             value={search}
             maxLength={PATIENT_SEARCH_MAX_LENGTH}
             onChange={(e) => setSearch(e.target.value)}
@@ -122,14 +123,19 @@ export default function PatientsPage() {
         </select>
         {data && (
           <p className="text-sm text-muted-foreground sm:shrink-0">
-            {data.total} patient{data.total !== 1 ? "s" : ""}
+            {data.total}{" "}
+            {t(
+              data.total !== 1
+                ? "page.patients.countPlural"
+                : "page.patients.countSingular",
+            )}
           </p>
         )}
       </div>
 
       {error || patientsMissing ? (
         <div className="mt-6 rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-          {error?.message ?? "Unable to load patients. Please retry."}
+          {error?.message ?? t("page.patients.loadError")}
         </div>
       ) : isLoading ? (
         <TableSkeleton rows={8} cols={5} />
@@ -140,7 +146,7 @@ export default function PatientsPage() {
               const ownerName =
                 patient.clientFirstName && patient.clientLastName
                   ? `${patient.clientFirstName} ${patient.clientLastName}`
-                  : "Owner not listed";
+                  : t("page.patients.ownerNotListed");
 
               return (
                 <button
@@ -173,11 +179,11 @@ export default function PatientsPage() {
                     <span className="block truncate">
                       {[patient.breed, patient.species]
                         .filter(Boolean)
-                        .join(" · ") || "Breed and species not listed"}
+                        .join(" · ") || t("page.patients.breedSpeciesNotListed")}
                     </span>
-                    <span className="block truncate">Owner: {ownerName}</span>
+                    <span className="block truncate">{t("page.patients.table.owner")}: {ownerName}</span>
                     <span className="block text-xs">
-                      Sex: {formatSex(patient.sex)}
+                      {t("page.patients.table.sex")}: {formatSex(patient.sex)}
                     </span>
                   </span>
                 </button>
@@ -190,19 +196,19 @@ export default function PatientsPage() {
               <thead>
                 <tr className="border-b border-border bg-muted/50">
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Name
+                    {t("page.patients.table.name")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Breed
+                    {t("page.patients.table.breed")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Owner
+                    {t("page.patients.table.owner")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Sex
+                    {t("page.patients.table.sex")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Status
+                    {t("page.patients.table.status")}
                   </th>
                 </tr>
               </thead>
@@ -260,18 +266,20 @@ export default function PatientsPage() {
         <EmptyState
           className="mt-6"
           icon={PawPrint}
-          title={
-            hasFilters ? "No patients match your filters" : "No patients yet"
-          }
-          description={
+          title={t(
             hasFilters
-              ? "Clear the search or species filter to broaden the list."
-              : "Create a patient record once the owner client is in OpenVPM."
-          }
+              ? "page.patients.emptyFilteredTitle"
+              : "page.patients.emptyTitle",
+          )}
+          description={t(
+            hasFilters
+              ? "page.patients.emptyFilteredDescription"
+              : "page.patients.emptyDescription",
+          )}
           action={
             !hasFilters && canManagePatients
               ? {
-                  label: "Add your first patient",
+                  label: t("page.patients.addFirst"),
                   onClick: () => router.push("/patients/new"),
                   icon: Plus,
                 }

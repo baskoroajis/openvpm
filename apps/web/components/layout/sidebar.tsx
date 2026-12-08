@@ -27,6 +27,8 @@ import { canUseScribeRole, scribeRolloutEnabled } from "@/lib/scribe/availabilit
 import { useSidebarPins } from "@/lib/use-sidebar-pins";
 import { SidebarTools } from "./sidebar-tools";
 import { PawMark } from "@/components/brand/paw-mark";
+import { useLocale } from "@/lib/i18n/locale-provider";
+import { NAV_LABEL_KEYS } from "@/lib/i18n/nav-label-keys";
 
 type SidebarProps = {
   className?: string;
@@ -50,6 +52,9 @@ export function Sidebar({
 }: SidebarProps = {}) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
+  const { t } = useLocale();
+  const navLabel = (item: NavigationItem) =>
+    NAV_LABEL_KEYS[item.href] ? t(NAV_LABEL_KEYS[item.href]) : item.label;
   const { data: session, status } = useSession();
   const role = isUserRole(session?.user?.role) ? session.user.role : undefined;
   const { data: branding } = trpc.settings.getBranding.useQuery();
@@ -117,12 +122,13 @@ export function Sidebar({
 
   function navLink(item: NavigationItem) {
     const active = isNavigationActive(item.href, pathname);
+    const label = navLabel(item);
     return (
       <Link
         href={item.href}
         data-tour={`nav-${item.href}`}
-        aria-label={item.label}
-        title={isCollapsed ? item.label : undefined}
+        aria-label={label}
+        title={isCollapsed ? label : undefined}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
         className={cn(
@@ -141,7 +147,7 @@ export function Sidebar({
             />
           )}
         </span>
-        {!isCollapsed && <span className="truncate">{item.label}</span>}
+        {!isCollapsed && <span className="truncate">{label}</span>}
         {!isCollapsed && item.href === "/inbox" && unreadInboxCount > 0 && (
           <span
             aria-label={`${unreadInboxCount} unread inbox conversations`}
@@ -214,8 +220,8 @@ export function Sidebar({
                         <button
                           type="button"
                           onClick={() => togglePin(item.href)}
-                          aria-label={`Unpin ${item.label}`}
-                          title={`Unpin ${item.label}`}
+                          aria-label={`Unpin ${navLabel(item)}`}
+                          title={`Unpin ${navLabel(item)}`}
                           className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           <PinOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -242,8 +248,8 @@ export function Sidebar({
                         <button
                           type="button"
                           onClick={() => togglePin(currentTool.href)}
-                          aria-label={`Pin ${currentTool.label}`}
-                          title={`Pin ${currentTool.label}`}
+                          aria-label={`Pin ${navLabel(currentTool)}`}
+                          title={`Pin ${navLabel(currentTool)}`}
                           className="rounded-md p-2 text-muted-foreground hover:bg-accent"
                         >
                           <Pin className="h-3.5 w-3.5" aria-hidden="true" />

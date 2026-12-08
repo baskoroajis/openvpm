@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/common/empty-state";
 import { useCurrencyFormatter } from "@/lib/locale/useCurrency";
 import { downloadCsv, rowsToCsv } from "@/lib/csv/serialize";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 function ReportChartChunkLoading() {
   return (
@@ -64,11 +65,11 @@ type Tab = "revenue" | "appointments" | "services" | "inventory";
 type DateRange = { startDate: string; endDate: string };
 type ReportPdfCell = string | number | null | undefined;
 
-const tabs: { key: Tab; label: string; icon: React.ElementType }[] = [
-  { key: "revenue", label: "Net collections", icon: DollarSign },
-  { key: "appointments", label: "Appointments", icon: CalendarCheck },
-  { key: "services", label: "Services", icon: BarChart3 },
-  { key: "inventory", label: "Inventory", icon: Package },
+const tabs: { key: Tab; labelKey: string; icon: React.ElementType }[] = [
+  { key: "revenue", labelKey: "page.reports.tab.revenue", icon: DollarSign },
+  { key: "appointments", labelKey: "page.reports.tab.appointments", icon: CalendarCheck },
+  { key: "services", labelKey: "page.reports.tab.services", icon: BarChart3 },
+  { key: "inventory", labelKey: "page.reports.tab.inventory", icon: Package },
 ];
 
 function canViewReportsRole(role?: string | null): boolean {
@@ -179,15 +180,16 @@ function ReportExportButtons({
   onCsv: () => void;
   onPdf: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" size="sm" onClick={onCsv} className="gap-2">
         <Download className="h-4 w-4" />
-        Export CSV
+        {t("page.reports.exportCsv")}
       </Button>
       <Button variant="outline" size="sm" onClick={onPdf} className="gap-2">
         <Download className="h-4 w-4" />
-        Export PDF
+        {t("page.reports.exportPdf")}
       </Button>
     </div>
   );
@@ -200,25 +202,27 @@ function ReportError({
   message: string;
   onRetry: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
       <AlertTriangle className="mx-auto h-8 w-8 text-destructive" />
-      <p className="mt-3 font-medium">Could not load report</p>
+      <p className="mt-3 font-medium">{t("page.reports.couldNotLoad")}</p>
       <p className="mt-1 text-sm text-muted-foreground">{message}</p>
       <Button variant="outline" size="sm" onClick={onRetry} className="mt-4">
-        Retry
+        {t("page.reports.retry")}
       </Button>
     </div>
   );
 }
 
 function ReportMissingData({ onRetry }: { onRetry: () => void }) {
+  const { t } = useLocale();
   return (
     <EmptyState
       icon={AlertTriangle}
-      title="Could not load report data"
-      description="The report request finished without returning data. Try loading it again."
-      action={{ label: "Retry", onClick: onRetry }}
+      title={t("page.reports.couldNotLoadDataTitle")}
+      description={t("page.reports.couldNotLoadDataDescription")}
+      action={{ label: t("page.reports.retry"), onClick: onRetry }}
       className="border-destructive/30 bg-destructive/5"
     />
   );
@@ -235,6 +239,7 @@ function DateRangeControls({
   timeZone?: string | null;
   validationMessage?: string | null;
 }) {
+  const { t } = useLocale();
   const setPreset = (preset: ReportDatePreset) => {
     onChange(reportPresetDateRange(preset, new Date(), timeZone));
   };
@@ -245,7 +250,7 @@ function DateRangeControls({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-medium text-muted-foreground">
-            Start
+            {t("page.reports.start")}
             <Input
               type="date"
               value={value.startDate}
@@ -258,7 +263,7 @@ function DateRangeControls({
             />
           </label>
           <label className="text-xs font-medium text-muted-foreground">
-            End
+            {t("page.reports.end")}
             <Input
               type="date"
               value={value.endDate}
@@ -277,24 +282,24 @@ function DateRangeControls({
             size="sm"
             onClick={() => setPreset("last30")}
           >
-            Last 30 Days
+            {t("page.reports.last30Days")}
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => setPreset("month")}
           >
-            Month to Date
+            {t("page.reports.monthToDate")}
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => setPreset("lastMonth")}
           >
-            Last Month
+            {t("page.reports.lastMonth")}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setPreset("year")}>
-            Year to Date
+            {t("page.reports.yearToDate")}
           </Button>
         </div>
       </div>
@@ -311,16 +316,18 @@ function DateRangeControls({
 }
 
 function ReportDateRangeInvalid({ message }: { message: string }) {
+  const { t } = useLocale();
   return (
     <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
       <AlertTriangle className="mx-auto h-8 w-8 text-destructive" />
-      <p className="mt-3 font-medium">Choose a valid report date range</p>
+      <p className="mt-3 font-medium">{t("page.reports.invalidRangeTitle")}</p>
       <p className="mt-1 text-sm text-muted-foreground">{message}</p>
     </div>
   );
 }
 
 function RevenueTab({ dateRange }: { dateRange: DateRange }) {
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const { data, isLoading, isError, error, refetch } =
     trpc.reports.revenue.useQuery(dateRange);
@@ -341,9 +348,9 @@ function RevenueTab({ dateRange }: { dateRange: DateRange }) {
       : null;
   const rangeSubtitle =
     diff !== null && diff !== 0
-      ? `${diff > 0 ? "+" : ""}${diff}% vs previous period`
+      ? `${diff > 0 ? "+" : ""}${diff}% ${t("page.reports.vsPreviousPeriod")}`
       : diff === null && data.total > 0
-        ? "New collections this period"
+        ? t("page.reports.newCollectionsPeriod")
         : undefined;
   const revenueRows = [
     [
@@ -379,16 +386,16 @@ function RevenueTab({ dateRange }: { dateRange: DateRange }) {
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">Payments less refunds, by date received. Credits and write-offs are excluded.</p>
+      <p className="text-sm text-muted-foreground">{t("page.reports.revenueDescription")}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <KpiCard
-          title="Selected Range"
+          title={t("page.reports.selectedRange")}
           value={formatCurrency(data.total)}
           subtitle={rangeSubtitle}
           icon={DollarSign}
         />
         <KpiCard
-          title="Previous Period"
+          title={t("page.reports.previousPeriod")}
           value={formatCurrency(data.previousTotal)}
           icon={TrendingUp}
         />
@@ -397,7 +404,7 @@ function RevenueTab({ dateRange }: { dateRange: DateRange }) {
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h3 className="text-sm font-medium text-muted-foreground">
-            Daily Net Collections
+            {t("page.reports.dailyNetCollections")}
           </h3>
           <ReportExportButtons
             onCsv={exportRevenue}
@@ -413,8 +420,8 @@ function RevenueTab({ dateRange }: { dateRange: DateRange }) {
           <EmptyState
             className="border-0 bg-transparent py-12"
             icon={DollarSign}
-            title="No collections for this period"
-            description="Payments and refunds appear on the date received. Credits and write-offs are not cash collections."
+            title={t("page.reports.noCollectionsTitle")}
+            description={t("page.reports.noCollectionsDescription")}
           />
         )}
       </div>
@@ -423,6 +430,7 @@ function RevenueTab({ dateRange }: { dateRange: DateRange }) {
 }
 
 function AppointmentsTab({ dateRange }: { dateRange: DateRange }) {
+  const { t } = useLocale();
   const { data, isLoading, isError, error, refetch } =
     trpc.reports.appointments.useQuery(dateRange);
 
@@ -490,15 +498,15 @@ function AppointmentsTab({ dateRange }: { dateRange: DateRange }) {
         onPdf={exportAppointmentsPdf}
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard title="Total" value={String(data.total)} icon={CalendarCheck} />
+        <KpiCard title={t("page.reports.total")} value={String(data.total)} icon={CalendarCheck} />
         <KpiCard
-          title="Completed"
+          title={t("page.reports.completed")}
           value={String(data.completed)}
           icon={CheckCircle}
         />
-        <KpiCard title="No-Shows" value={String(data.noShows)} icon={UserX} />
+        <KpiCard title={t("page.reports.noShows")} value={String(data.noShows)} icon={UserX} />
         <KpiCard
-          title="Cancellations"
+          title={t("page.reports.cancellations")}
           value={String(data.cancelled)}
           icon={XCircle}
         />
@@ -508,7 +516,7 @@ function AppointmentsTab({ dateRange }: { dateRange: DateRange }) {
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-2 flex items-center justify-between">
           <h3 className="text-sm font-medium text-muted-foreground">
-            Fill Rate
+            {t("page.reports.fillRate")}
           </h3>
           <span className="text-lg font-semibold">{data.fillRate}%</span>
         </div>
@@ -524,16 +532,16 @@ function AppointmentsTab({ dateRange }: { dateRange: DateRange }) {
       {data.byDoctor.length > 0 ? (
         <div className="rounded-lg border border-border bg-card p-5">
           <h3 className="mb-4 text-sm font-medium text-muted-foreground">
-            Doctor Breakdown
+            {t("page.reports.doctorBreakdown")}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground">
-                  <th className="pb-2 font-medium">Doctor</th>
-                  <th className="pb-2 font-medium text-right">Total</th>
-                  <th className="pb-2 font-medium text-right">Completed</th>
-                  <th className="pb-2 font-medium text-right">Completion Rate</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.doctor")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.total")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.completed")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.completionRate")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -557,8 +565,8 @@ function AppointmentsTab({ dateRange }: { dateRange: DateRange }) {
       ) : (
         <EmptyState
           icon={CalendarCheck}
-          title="No doctor breakdown available"
-          description="Appointments will be grouped by assigned doctor for the selected date range."
+          title={t("page.reports.noDoctorBreakdownTitle")}
+          description={t("page.reports.noDoctorBreakdownDescription")}
         />
       )}
     </div>
@@ -566,6 +574,7 @@ function AppointmentsTab({ dateRange }: { dateRange: DateRange }) {
 }
 
 function ServicesTab({ dateRange }: { dateRange: DateRange }) {
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const { data, isLoading, isError, error, refetch } =
     trpc.reports.topServices.useQuery(dateRange);
@@ -609,8 +618,8 @@ function ServicesTab({ dateRange }: { dateRange: DateRange }) {
         />
         <EmptyState
           icon={BarChart3}
-          title="No service data available"
-          description="No billed service items were found for the selected range."
+          title={t("page.reports.noServiceDataTitle")}
+          description={t("page.reports.noServiceDataDescription")}
         />
       </div>
     );
@@ -621,7 +630,7 @@ function ServicesTab({ dateRange }: { dateRange: DateRange }) {
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h3 className="text-sm font-medium text-muted-foreground">
-            Top 10 Services by Count
+            {t("page.reports.top10Services")}
           </h3>
           <ReportExportButtons
             onCsv={exportServices}
@@ -633,15 +642,15 @@ function ServicesTab({ dateRange }: { dateRange: DateRange }) {
 
       <div className="rounded-lg border border-border bg-card p-5">
         <h3 className="mb-4 text-sm font-medium text-muted-foreground">
-          Service Details
+          {t("page.reports.serviceDetails")}
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="pb-2 font-medium">Service</th>
-                <th className="pb-2 font-medium text-right">Count</th>
-                <th className="pb-2 font-medium text-right">Billed charges</th>
+                <th className="pb-2 font-medium">{t("page.reports.table.service")}</th>
+                <th className="pb-2 font-medium text-right">{t("page.reports.table.count")}</th>
+                <th className="pb-2 font-medium text-right">{t("page.reports.table.billedCharges")}</th>
               </tr>
             </thead>
             <tbody>
@@ -661,6 +670,7 @@ function ServicesTab({ dateRange }: { dateRange: DateRange }) {
 }
 
 function InventoryTab() {
+  const { t } = useLocale();
   const { data, isLoading, isError, error, refetch } =
     trpc.reports.inventoryAlerts.useQuery();
 
@@ -730,8 +740,8 @@ function InventoryTab() {
         />
         <EmptyState
           icon={CheckCircle}
-          title="All stock levels OK"
-          description="No low stock, expired, or expiring products detected."
+          title={t("page.reports.allStockOkTitle")}
+          description={t("page.reports.allStockOkDescription")}
         />
       </div>
     );
@@ -749,17 +759,17 @@ function InventoryTab() {
           <div className="mb-4 flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
             <h3 className="text-sm font-medium text-amber-800 dark:text-amber-300">
-              Low Stock Alerts ({data.lowStock.length})
+              {t("page.reports.lowStockAlerts").replace("{n}", String(data.lowStock.length))}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-amber-200 text-left text-amber-700 dark:border-amber-800 dark:text-amber-400">
-                  <th className="pb-2 font-medium">Product</th>
-                  <th className="pb-2 font-medium">SKU</th>
-                  <th className="pb-2 font-medium text-right">Stock</th>
-                  <th className="pb-2 font-medium text-right">Reorder Point</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.product")}</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.sku")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.stock")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.reorderPoint")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -786,17 +796,17 @@ function InventoryTab() {
           <div className="mb-4 flex items-center gap-2">
             <XCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
             <h3 className="text-sm font-medium text-red-800 dark:text-red-300">
-              Expired Products ({data.expired.length})
+              {t("page.reports.expiredProducts").replace("{n}", String(data.expired.length))}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-red-200 text-left text-red-700 dark:border-red-800 dark:text-red-400">
-                  <th className="pb-2 font-medium">Product</th>
-                  <th className="pb-2 font-medium">SKU</th>
-                  <th className="pb-2 font-medium text-right">Stock</th>
-                  <th className="pb-2 font-medium text-right">Expiration Date</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.product")}</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.sku")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.stock")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.expirationDate")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -823,17 +833,17 @@ function InventoryTab() {
           <div className="mb-4 flex items-center gap-2">
             <Activity className="h-5 w-5 text-orange-600 dark:text-orange-400" />
             <h3 className="text-sm font-medium text-orange-800 dark:text-orange-300">
-              Expiring Soon ({data.expiringSoon.length})
+              {t("page.reports.expiringSoon").replace("{n}", String(data.expiringSoon.length))}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-orange-200 text-left text-orange-700 dark:border-orange-800 dark:text-orange-400">
-                  <th className="pb-2 font-medium">Product</th>
-                  <th className="pb-2 font-medium">SKU</th>
-                  <th className="pb-2 font-medium text-right">Stock</th>
-                  <th className="pb-2 font-medium text-right">Expiration Date</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.product")}</th>
+                  <th className="pb-2 font-medium">{t("page.reports.table.sku")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.stock")}</th>
+                  <th className="pb-2 font-medium text-right">{t("page.reports.table.expirationDate")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -859,6 +869,7 @@ function InventoryTab() {
 
 export default function ReportsPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const { data: session, status } = useSession();
 
   if (status === "loading") {
@@ -866,7 +877,7 @@ export default function ReportsPage() {
       <div className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Checking report access...
+          {t("page.reports.checkingAccess")}
         </div>
       </div>
     );
@@ -876,10 +887,10 @@ export default function ReportsPage() {
     return (
       <EmptyState
         icon={BarChart3}
-        title="Reports are restricted"
-        description="Only administrators and veterinarians can view practice reports."
+        title={t("page.reports.restrictedTitle")}
+        description={t("page.reports.restrictedDescription")}
         action={{
-          label: "Back to dashboard",
+          label: t("page.reports.backToDashboard"),
           onClick: () => router.push("/"),
         }}
       />
@@ -890,6 +901,7 @@ export default function ReportsPage() {
 }
 
 function ReportsDashboard() {
+  const { t } = useLocale();
   const [activeTab, setActiveTab] = useState<Tab>("revenue");
   const [dateRange, setDateRange] = useState<DateRange | null>(null);
   const settingsQuery = trpc.reports.settings.useQuery();
@@ -925,9 +937,9 @@ function ReportsDashboard() {
     <div>
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Reports</h2>
+          <h2 className="font-heading text-xl font-semibold">{t("page.reports.heading")}</h2>
           <p className="text-sm text-muted-foreground">
-            Practice analytics and insights
+            {t("page.reports.subheading")}
           </p>
         </div>
       </div>
@@ -959,7 +971,7 @@ function ReportsDashboard() {
               )}
             >
               <Icon className="h-4 w-4" />
-              <span className="hidden sm:inline">{tab.label}</span>
+              <span className="hidden sm:inline">{t(tab.labelKey)}</span>
             </Button>
           );
         })}

@@ -40,15 +40,16 @@ import {
   isBillingAmountWithinBalance,
 } from "@/lib/billing/policy";
 import { isSafeCheckoutRedirectUrl } from "@/lib/checkout-redirect";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 const STATUS_TABS = [
-  { label: "All", value: undefined, isEstimate: false as const },
-  { label: "Draft", value: "draft", isEstimate: false as const },
-  { label: "Sent", value: "sent", isEstimate: false as const },
-  { label: "Paid", value: "paid", isEstimate: false as const },
-  { label: "Overdue", value: "overdue", isEstimate: false as const },
-  { label: "Void", value: "void", isEstimate: false as const },
-  { label: "Estimates", value: undefined, isEstimate: true as const },
+  { labelKey: "page.billing.tab.all", value: undefined, isEstimate: false as const },
+  { labelKey: "page.billing.tab.draft", value: "draft", isEstimate: false as const },
+  { labelKey: "page.billing.tab.sent", value: "sent", isEstimate: false as const },
+  { labelKey: "page.billing.tab.paid", value: "paid", isEstimate: false as const },
+  { labelKey: "page.billing.tab.overdue", value: "overdue", isEstimate: false as const },
+  { labelKey: "page.billing.tab.void", value: "void", isEstimate: false as const },
+  { labelKey: "page.billing.tab.estimates", value: undefined, isEstimate: true as const },
 ] as const;
 
 const STATUS_STYLES: Record<string, string> = {
@@ -63,12 +64,12 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const PAYMENT_METHODS = [
-  { label: "Cash", value: "cash" },
-  { label: "Credit Card", value: "credit_card" },
-  { label: "Debit Card", value: "debit_card" },
-  { label: "Check", value: "check" },
-  { label: "Online", value: "online" },
-  { label: "Other", value: "other" },
+  { labelKey: "page.billing.method.cash", value: "cash" },
+  { labelKey: "page.billing.method.creditCard", value: "credit_card" },
+  { labelKey: "page.billing.method.debitCard", value: "debit_card" },
+  { labelKey: "page.billing.method.check", value: "check" },
+  { labelKey: "page.billing.method.online", value: "online" },
+  { labelKey: "page.billing.method.other", value: "other" },
 ] as const;
 
 const BILLING_ACTION_REASON_MIN_LENGTH = 5;
@@ -116,15 +117,18 @@ function formatBillingInstantDate(
   }
 }
 
-function getDisplayStatus(invoice: {
-  status: string;
-  paidAmount: string | null;
-  adjustedAmount?: string | null;
-  total: string | null;
-  isEstimate: boolean;
-}): { label: string; style: string } {
+function getDisplayStatus(
+  invoice: {
+    status: string;
+    paidAmount: string | null;
+    adjustedAmount?: string | null;
+    total: string | null;
+    isEstimate: boolean;
+  },
+  t: (key: string) => string,
+): { label: string; style: string } {
   if (invoice.isEstimate) {
-    return { label: "estimate", style: STATUS_STYLES.estimate };
+    return { label: t("page.billing.status.estimate"), style: STATUS_STYLES.estimate };
   }
   const paid = Number(invoice.paidAmount ?? 0);
   const adjusted = Number(invoice.adjustedAmount ?? 0);
@@ -136,10 +140,10 @@ function getDisplayStatus(invoice: {
     invoice.status !== "paid" &&
     invoice.status !== "void"
   ) {
-    return { label: "settled", style: STATUS_STYLES.settled };
+    return { label: t("page.billing.status.settled"), style: STATUS_STYLES.settled };
   }
   if (paid + adjusted > 0 && paid + adjusted < total && invoice.status !== "paid") {
-    return { label: "partial", style: STATUS_STYLES.partial };
+    return { label: t("page.billing.status.partial"), style: STATUS_STYLES.partial };
   }
   return {
     label: invoice.status,
@@ -149,6 +153,7 @@ function getDisplayStatus(invoice: {
 
 export default function BillingPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const { data: session } = useSession();
   const formatCurrency = useCurrencyFormatter();
   const canManageBilling = canManageBillingRole(session?.user?.role);
@@ -203,7 +208,7 @@ export default function BillingPage() {
 
   const updateStatus = trpc.billing.updateInvoiceStatus.useMutation({
     onSuccess: () => {
-      toast.success("Invoice status updated");
+      toast.success(t("page.billing.invoiceStatusUpdated"));
       utils.billing.listInvoices.invalidate();
       utils.billing.getInvoice.invalidate();
       utils.billing.arSummary.invalidate();
@@ -215,7 +220,7 @@ export default function BillingPage() {
 
   const convertEstimate = trpc.billing.convertEstimateToInvoice.useMutation({
     onSuccess: () => {
-      toast.success("Estimate converted to invoice");
+      toast.success(t("page.billing.estimateConverted"));
       utils.billing.listInvoices.invalidate();
       utils.billing.arSummary.invalidate();
     },
@@ -226,7 +231,7 @@ export default function BillingPage() {
 
   const voidInvoice = trpc.billing.voidInvoice.useMutation({
     onSuccess: () => {
-      toast.success("Invoice voided");
+      toast.success(t("page.billing.invoiceVoided"));
       utils.billing.listInvoices.invalidate();
       utils.billing.getInvoice.invalidate();
       utils.billing.arSummary.invalidate();
@@ -286,16 +291,16 @@ export default function BillingPage() {
     <div>
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Billing</h2>
+          <h2 className="font-heading text-xl font-semibold">{t("page.billing.heading")}</h2>
           <p className="text-sm text-muted-foreground">
-            Invoices and payments
+            {t("page.billing.subheading")}
           </p>
         </div>
         {canManageBilling && (
           <Button asChild>
             <Link href="/billing/new">
               <Plus className="mr-1 h-4 w-4" />
-              New Invoice
+              {t("page.billing.newInvoice")}
             </Link>
           </Button>
         )}
@@ -317,7 +322,7 @@ export default function BillingPage() {
       {/* Accounts receivable at a glance */}
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">Outstanding</p>
+          <p className="text-sm text-muted-foreground">{t("page.billing.outstanding")}</p>
           <p className="mt-1 font-heading text-2xl font-semibold">
             {arSummary.isError
               ? "—"
@@ -327,7 +332,7 @@ export default function BillingPage() {
           </p>
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">Overdue</p>
+          <p className="text-sm text-muted-foreground">{t("page.billing.overdueLabel")}</p>
           <p
             className={`mt-1 font-heading text-2xl font-semibold ${
               arSummary.data && Number(arSummary.data.overdue) > 0
@@ -343,7 +348,7 @@ export default function BillingPage() {
           </p>
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">Collected this month</p>
+          <p className="text-sm text-muted-foreground">{t("page.billing.collectedThisMonth")}</p>
           <p className="mt-1 font-heading text-2xl font-semibold">
             {arSummary.isError
               ? "—"
@@ -356,9 +361,9 @@ export default function BillingPage() {
 
       {/* Status filter tabs */}
       <div className="mt-6 flex items-center gap-1 border-b border-border">
-        {STATUS_TABS.map((t, idx) => (
+        {STATUS_TABS.map((tabItem, idx) => (
           <button
-            key={t.label}
+            key={`${tabItem.labelKey}-${idx}`}
             onClick={() => {
               setActiveTab(idx);
               setOffset(0);
@@ -369,14 +374,14 @@ export default function BillingPage() {
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            {t.label}
+            {t(tabItem.labelKey)}
           </button>
         ))}
       </div>
 
       {listError || billingListMissing ? (
         <div className="mt-6 rounded-lg border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-          {listError?.message ?? "Unable to load invoices. Please retry."}
+          {listError?.message ?? t("page.billing.invoicesLoadError")}
         </div>
       ) : isListLoading ? (
         <TableSkeleton rows={8} cols={7} />
@@ -388,28 +393,28 @@ export default function BillingPage() {
                 <tr className="border-b border-border bg-muted/50">
                   <th className="w-8 px-2 py-3" />
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Client
+                    {t("page.billing.table.client")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Patient
+                    {t("page.billing.table.patient")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Status
+                    {t("page.billing.table.status")}
                   </th>
                   <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                    Total
+                    {t("page.billing.table.total")}
                   </th>
                   <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                    Paid
+                    {t("page.billing.table.paid")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Due Date
+                    {t("page.billing.table.dueDate")}
                   </th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Created
+                    {t("page.billing.table.created")}
                   </th>
                   <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                    Actions
+                    {t("page.billing.table.actions")}
                   </th>
                 </tr>
               </thead>
@@ -444,8 +449,10 @@ export default function BillingPage() {
           {/* Pagination */}
           <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
             <p>
-              Showing {offset + 1}--{Math.min(offset + limit, data.total)} of{" "}
-              {data.total}
+              {t("page.billing.showing")
+                .replace("{from}", String(offset + 1))
+                .replace("{to}", String(Math.min(offset + limit, data.total)))
+                .replace("{total}", String(data.total))}
             </p>
             <div className="flex gap-2">
               <Button
@@ -454,7 +461,7 @@ export default function BillingPage() {
                 disabled={offset === 0}
                 onClick={() => setOffset(Math.max(0, offset - limit))}
               >
-                Previous
+                {t("page.billing.previous")}
               </Button>
               <Button
                 variant="outline"
@@ -462,7 +469,7 @@ export default function BillingPage() {
                 disabled={offset + limit >= data.total}
                 onClick={() => setOffset(offset + limit)}
               >
-                Next
+                {t("page.billing.next")}
               </Button>
             </div>
           </div>
@@ -473,22 +480,22 @@ export default function BillingPage() {
           icon={FileText}
           title={
             tab.isEstimate
-              ? "No estimates yet"
+              ? t("page.billing.emptyEstimatesTitle")
               : statusFilter
-                ? "No invoices with this status"
-                : "No invoices yet"
+                ? t("page.billing.emptyStatusTitle")
+                : t("page.billing.emptyTitle")
           }
           description={
             tab.isEstimate
-              ? "Create an estimate when a client needs approval before services are performed."
+              ? t("page.billing.emptyEstimatesDescription")
               : statusFilter
-                ? "Choose another status tab or create a new invoice."
-                : "Create invoices from services, products, or treatment templates before recording payments."
+                ? t("page.billing.emptyStatusDescription")
+                : t("page.billing.emptyDescription")
           }
           action={
             canManageBilling
               ? {
-                  label: tab.isEstimate ? "Create estimate" : "Create invoice",
+                  label: tab.isEstimate ? t("page.billing.createEstimate") : t("page.billing.createInvoice"),
                   onClick: () => router.push("/billing/new"),
                   icon: Plus,
                 }
@@ -499,16 +506,16 @@ export default function BillingPage() {
 
       <ActionConfirmationDialog
         open={pendingInvoiceVoidId !== null}
-        title="Void invoice?"
-        description="This cannot be undone. Any dispensed medication charges on this invoice will return to the billing work queue; inventory will not move again."
-        confirmLabel="Void invoice"
+        title={t("page.billing.voidInvoiceTitle")}
+        description={t("page.billing.voidInvoiceDescription")}
+        confirmLabel={t("page.billing.voidInvoiceConfirm")}
         confirmVariant="destructive"
         isPending={voidInvoice.isPending}
         reason={{
-          label: "Reason for voiding",
+          label: t("page.billing.reasonForVoiding"),
           value: invoiceVoidReason,
           onChange: setInvoiceVoidReason,
-          placeholder: "Explain the correction for the audit trail",
+          placeholder: t("page.billing.explainCorrection"),
           minLength: BILLING_ACTION_REASON_MIN_LENGTH,
           maxLength: BILLING_ACTION_REASON_MAX_LENGTH,
         }}
@@ -531,6 +538,7 @@ function DispenseChargeQueuePanel({
   onInvoiceCreated: (invoiceId: string) => void;
 }) {
   const router = useRouter();
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const utils = trpc.useUtils();
   const [waiveTargetId, setWaiveTargetId] = useState<string | null>(null);
@@ -549,7 +557,7 @@ function DispenseChargeQueuePanel({
   );
   const createInvoice = trpc.billing.createDispenseChargeInvoice.useMutation({
     onSuccess: async ({ invoiceId }) => {
-      toast.success("Medication dispense added to a draft invoice");
+      toast.success(t("page.billing.medicationAddedToDraft"));
       onInvoiceCreated(invoiceId);
       await Promise.all([
         utils.billing.listDispenseChargeQueue.invalidate(),
@@ -561,14 +569,14 @@ function DispenseChargeQueuePanel({
   });
   const waiveCharge = trpc.billing.waiveDispenseCharge.useMutation({
     onSuccess: async () => {
-      toast.success("Medication charge waived with an audit record");
+      toast.success(t("page.billing.medicationWaived"));
       await utils.billing.listDispenseChargeQueue.invalidate();
     },
     onError: (error) => toast.error(error.message),
   });
   const reopenCharge = trpc.billing.reopenDispenseCharge.useMutation({
     onSuccess: async () => {
-      toast.success("Medication charge returned to the work queue");
+      toast.success(t("page.billing.medicationReturnedToQueue"));
       await utils.billing.listDispenseChargeQueue.invalidate();
     },
     onError: (error) => toast.error(error.message),
@@ -637,7 +645,7 @@ function DispenseChargeQueuePanel({
           <div className="flex items-center gap-2">
             <Pill className="h-4 w-4 text-primary" />
             <h3 className="font-heading font-semibold">
-              Unbilled medication dispenses
+              {t("page.billing.unbilledDispenses")}
             </h3>
             {pending.data ? (
               <Badge
@@ -648,20 +656,18 @@ function DispenseChargeQueuePanel({
             ) : null}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Every clinic-stock fill stays here until billing creates a draft
-            invoice or an admin records why it is no-charge. Inventory has
-            already been deducted and will not move again.
+            {t("page.billing.unbilledDispensesDescription")}
           </p>
         </div>
       </div>
       {pending.isError ? (
         <div className="p-4 text-sm text-destructive">
-          Unable to load medication billing work. {pending.error.message}
+          {t("page.billing.unableToLoadDispenseWork")} {pending.error.message}
         </div>
       ) : pending.isLoading ? (
         <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Loading medication billing work...
+          {t("page.billing.loadingDispenseWork")}
         </div>
       ) : pending.data && pending.data.items.length > 0 ? (
         <div className="divide-y divide-border">
@@ -674,14 +680,20 @@ function DispenseChargeQueuePanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium">{item.description}</p>
                   {item.legacyReview ? (
-                    <Badge variant="outline">Legacy review</Badge>
+                    <Badge variant="outline">{t("page.billing.legacyReview")}</Badge>
                   ) : null}
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {item.patientName} · {item.clientFirstName}{" "}
-                  {item.clientLastName} · Qty {item.quantity} at{" "}
-                  {formatCurrency(item.unitPrice)} · dispensed{" "}
-                  {formatBillingInstantDate(item.createdAt, billingTimeZone)}
+                  {item.clientLastName} ·{" "}
+                  {t("page.billing.qtyAt")
+                    .replace("{qty}", String(item.quantity))
+                    .replace("{price}", formatCurrency(item.unitPrice))}{" "}
+                  ·{" "}
+                  {t("page.billing.dispensed").replace(
+                    "{date}",
+                    formatBillingInstantDate(item.createdAt, billingTimeZone),
+                  )}
                   {item.appointmentId ? (
                     <>
                       {" "}·{" "}
@@ -689,11 +701,11 @@ function DispenseChargeQueuePanel({
                         href={`/encounters/${item.appointmentId}#charge-capture`}
                         className="underline underline-offset-2"
                       >
-                        Open visit
+                        {t("page.billing.openVisit")}
                       </Link>
                     </>
                   ) : (
-                    <> · Standalone refill</>
+                    <> · {t("page.billing.standaloneRefill")}</>
                   )}
                 </p>
               </div>
@@ -704,7 +716,7 @@ function DispenseChargeQueuePanel({
                     disabled={isMutating}
                     onClick={() => createDraftForDispense(item)}
                   >
-                    {item.legacyReview ? "Review & create" : "Create draft"}
+                    {item.legacyReview ? t("page.billing.reviewAndCreate") : t("page.billing.createDraft")}
                   </Button>
                   {canWaive ? (
                     <Button
@@ -713,7 +725,7 @@ function DispenseChargeQueuePanel({
                       disabled={isMutating}
                       onClick={() => openWaiveDialog(item.id)}
                     >
-                      Waive
+                      {t("page.billing.waive")}
                     </Button>
                   ) : null}
                 </div>
@@ -724,13 +736,13 @@ function DispenseChargeQueuePanel({
       ) : (
         <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
           <CheckCircle className="h-4 w-4 text-green-600" />
-          No clinic-stock dispenses are waiting for billing.
+          {t("page.billing.noDispensesWaiting")}
         </div>
       )}
       {canWaive && waived.data && waived.data.items.length > 0 ? (
         <details className="border-t border-border p-4">
           <summary className="cursor-pointer text-sm font-medium">
-            Recently waived ({waived.data.total})
+            {t("page.billing.recentlyWaived").replace("{n}", String(waived.data.total))}
           </summary>
           <div className="mt-3 space-y-3">
             {waived.data.items.map((item) => (
@@ -751,7 +763,7 @@ function DispenseChargeQueuePanel({
                   onClick={() => reopenCharge.mutate({ id: item.id })}
                 >
                   <Undo2 className="mr-1 h-3.5 w-3.5" />
-                  Reopen
+                  {t("page.billing.reopen")}
                 </Button>
               </div>
             ))}
@@ -760,9 +772,9 @@ function DispenseChargeQueuePanel({
       ) : null}
       <ActionConfirmationDialog
         open={legacyReviewTargetId !== null}
-        title="Review legacy dispense"
-        description="This dispense predates the billing ledger. Verify it was not already billed before creating a draft invoice."
-        confirmLabel="Verified — create draft"
+        title={t("page.billing.reviewLegacyDispenseTitle")}
+        description={t("page.billing.reviewLegacyDispenseDescription")}
+        confirmLabel={t("page.billing.verifiedCreateDraft")}
         isPending={createInvoice.isPending}
         onCancel={closeLegacyReviewDialog}
         onConfirm={confirmLegacyReview}
@@ -770,16 +782,16 @@ function DispenseChargeQueuePanel({
 
       <ActionConfirmationDialog
         open={waiveTargetId !== null}
-        title="Waive medication charge?"
-        description="No invoice will be created. Inventory remains deducted, and the reason is saved to the audit trail so an admin can review or reopen this charge later."
-        confirmLabel="Waive charge"
+        title={t("page.billing.waiveTitle")}
+        description={t("page.billing.waiveDescription")}
+        confirmLabel={t("page.billing.waiveConfirm")}
         confirmVariant="destructive"
         isPending={waiveCharge.isPending}
         reason={{
-          label: "Reason for no charge",
+          label: t("page.billing.reasonForNoCharge"),
           value: waiveReason,
           onChange: setWaiveReason,
-          placeholder: "Explain why this dispense should not be billed",
+          placeholder: t("page.billing.explainNoCharge"),
           minLength: BILLING_ACTION_REASON_MIN_LENGTH,
           maxLength: BILLING_ACTION_REASON_MAX_LENGTH,
         }}
@@ -800,6 +812,7 @@ function WellnessBillingPanel({
   settingsReady: boolean;
   canManageBilling: boolean;
 }) {
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const utils = trpc.useUtils();
   const dueQuery = trpc.wellness.listDue.useQuery(undefined, {
@@ -824,8 +837,13 @@ function WellnessBillingPanel({
 
   const generateInvoices = trpc.wellness.generateDueInvoices.useMutation({
     onSuccess: (result) => {
-      const label = result.generated === 1 ? "invoice" : "invoices";
-      toast.success(`${result.generated} wellness ${label} generated`);
+      toast.success(
+        t(
+          result.generated === 1
+            ? "page.billing.invoicesGeneratedSingular"
+            : "page.billing.invoicesGeneratedPlural",
+        ).replace("{n}", String(result.generated)),
+      );
       utils.wellness.listDue.invalidate();
       utils.billing.listInvoices.invalidate();
     },
@@ -857,8 +875,8 @@ function WellnessBillingPanel({
           <CalendarClock className="mt-0.5 h-5 w-5 text-primary" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-medium">Wellness invoices due</h3>
-              <Badge variant="secondary">Invoice schedule</Badge>
+              <h3 className="font-medium">{t("page.billing.wellnessInvoicesDue")}</h3>
+              <Badge variant="secondary">{t("page.billing.invoiceSchedule")}</Badge>
             </div>
             <p
               className={`text-sm ${
@@ -868,19 +886,20 @@ function WellnessBillingPanel({
               }`}
             >
               {dueQuery.isLoading
-                ? "Checking due memberships..."
+                ? t("page.billing.checkingDueMemberships")
                 : dueQuery.error
                 ? dueQuery.error.message
                 : dueMembershipsMissing
-                ? "Unable to load due wellness memberships. Please retry."
-                : `${dueMemberships.length} scheduled invoice${
-                    dueMemberships.length === 1 ? "" : "s"
-                  } due, ${formatCurrency(totalDue)} before tax`}
+                ? t("page.billing.dueMembershipsLoadError")
+                : `${dueMemberships.length} ${t(
+                    dueMemberships.length === 1
+                      ? "page.billing.scheduledInvoiceSingular"
+                      : "page.billing.scheduledInvoicePlural",
+                  )} ${t("page.billing.dueBeforeTax").replace("{amount}", formatCurrency(totalDue))}`}
             </p>
             {!dueMembershipsUnavailable && !dueQuery.isLoading && (
               <p className="mt-1 text-xs text-muted-foreground">
-                OpenVPM generates invoices for each billing date; staff still
-                collect payment on each invoice.
+                {t("page.billing.generatesInvoicesNote")}
               </p>
             )}
           </div>
@@ -905,7 +924,7 @@ function WellnessBillingPanel({
             ) : (
               <FileText className="mr-2 h-4 w-4" />
             )}
-            Generate invoices
+            {t("page.billing.generateInvoices")}
           </Button>
         )}
       </div>
@@ -915,19 +934,19 @@ function WellnessBillingPanel({
             <thead>
               <tr className="border-b border-border bg-muted/40">
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                  Client
+                  {t("page.billing.table.client")}
                 </th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                  Patient
+                  {t("page.billing.table.patient")}
                 </th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                  Plan
+                  {t("page.billing.table.plan")}
                 </th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                  Due
+                  {t("page.billing.table.due")}
                 </th>
                 <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                  Amount
+                  {t("page.billing.table.amount")}
                 </th>
               </tr>
             </thead>
@@ -1007,13 +1026,14 @@ function InvoiceRow({
   canManageBilling: boolean;
   isMutating: boolean;
 }) {
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const detail = trpc.billing.getInvoice.useQuery(
     { id: invoice.id },
     { enabled: isExpanded }
   );
 
-  const displayStatus = getDisplayStatus(invoice);
+  const displayStatus = getDisplayStatus(invoice, t);
   const adjustedAmount = Number(invoice.adjustedAmount ?? 0);
 
   return (
@@ -1049,7 +1069,7 @@ function InvoiceRow({
           <span>{formatCurrency(invoice.paidAmount)}</span>
           {adjustedAmount > 0 && (
             <span className="block text-xs text-muted-foreground">
-              Adj {formatCurrency(adjustedAmount)}
+              {t("page.billing.adjustedShort").replace("{amount}", formatCurrency(adjustedAmount))}
             </span>
           )}
         </td>
@@ -1071,7 +1091,7 @@ function InvoiceRow({
                 size="sm"
                 disabled={isMutating}
                 onClick={(e) => onConvertEstimate(e, invoice.id)}
-                title="Convert to Invoice"
+                title={t("page.billing.convertToInvoice")}
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" />
               </Button>
@@ -1084,7 +1104,7 @@ function InvoiceRow({
                 size="sm"
                 disabled={isMutating}
                 onClick={(e) => onStatusChange(e, invoice.id, "sent")}
-                title="Mark as Sent"
+                title={t("page.billing.markAsSent")}
               >
                 <Send className="h-3.5 w-3.5" />
               </Button>
@@ -1099,7 +1119,7 @@ function InvoiceRow({
                       size="sm"
                       disabled={isMutating}
                       onClick={(e) => onStatusChange(e, invoice.id, "sent")}
-                      title="Mark as Sent"
+                      title={t("page.billing.markAsSent")}
                     >
                       <Send className="h-3.5 w-3.5" />
                     </Button>
@@ -1114,7 +1134,7 @@ function InvoiceRow({
                   size="sm"
                   disabled={isMutating}
                   onClick={(e) => onVoidInvoice(e, invoice.id)}
-                  title="Void Invoice"
+                  title={t("page.billing.voidInvoiceAction")}
                 >
                   <Ban className="h-3.5 w-3.5" />
                 </Button>
@@ -1128,7 +1148,7 @@ function InvoiceRow({
             {detail.isLoading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Loading invoice details...
+                {t("page.billing.loadingInvoiceDetails")}
               </div>
             ) : detail.data ? (
               <div className="space-y-4">
@@ -1137,7 +1157,7 @@ function InvoiceRow({
                     <Link
                       href={`/encounters/${encodeURIComponent(detail.data.appointmentId)}#charge-capture`}
                     >
-                      Back to visit
+                      {t("page.billing.backToVisit")}
                     </Link>
                   </Button>
                 ) : null}
@@ -1148,7 +1168,7 @@ function InvoiceRow({
                     <div className="flex items-center gap-2">
                       <FileText className="h-5 w-5 text-purple-600 dark:text-purple-400" />
                       <span className="text-sm font-medium text-purple-800 dark:text-purple-300">
-                        This is an estimate
+                        {t("page.billing.thisIsEstimate")}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1199,7 +1219,7 @@ function InvoiceRow({
                         }}
                       >
                         <Download className="mr-1 h-3.5 w-3.5" />
-                        Present to Client
+                        {t("page.billing.presentToClient")}
                       </Button>
                       {canManageBilling && (
                         <Button
@@ -1208,7 +1228,7 @@ function InvoiceRow({
                           onClick={(e) => onConvertEstimate(e, invoice.id)}
                         >
                           <CheckCircle className="mr-1 h-3.5 w-3.5" />
-                          Approve &amp; Convert
+                          {t("page.billing.approveAndConvert")}
                         </Button>
                       )}
                     </div>
@@ -1217,7 +1237,7 @@ function InvoiceRow({
 
                 <div className="flex items-center gap-6 text-sm">
                   <span className="text-muted-foreground">
-                    Client:{" "}
+                    {t("page.billing.clientLabel")}{" "}
                     <span className="text-foreground font-medium">
                       {detail.data.clientFirstName}{" "}
                       {detail.data.clientLastName}
@@ -1235,19 +1255,19 @@ function InvoiceRow({
                     <thead>
                       <tr className="border-b border-border">
                         <th className="py-2 text-left font-medium text-muted-foreground">
-                          Description
+                          {t("page.billing.table.description")}
                         </th>
                         <th className="py-2 text-left font-medium text-muted-foreground">
-                          Type
+                          {t("page.billing.table.type")}
                         </th>
                         <th className="py-2 text-right font-medium text-muted-foreground">
-                          Qty
+                          {t("page.billing.table.qty")}
                         </th>
                         <th className="py-2 text-right font-medium text-muted-foreground">
-                          Unit Price
+                          {t("page.billing.table.unitPrice")}
                         </th>
                         <th className="py-2 text-right font-medium text-muted-foreground">
-                          Total
+                          {t("page.billing.total")}
                         </th>
                       </tr>
                     </thead>
@@ -1259,7 +1279,7 @@ function InvoiceRow({
                         >
                           <td className="py-2">{item.description}</td>
                           <td className="py-2 capitalize text-muted-foreground">
-                            {item.itemType} · {item.taxable ? "taxable" : "not taxable"}
+                            {item.itemType} · {item.taxable ? t("page.billing.taxable") : t("page.billing.notTaxable")}
                           </td>
                           <td className="py-2 text-right tabular-nums">
                             {item.quantity}
@@ -1276,7 +1296,7 @@ function InvoiceRow({
                     <tfoot>
                       <tr className="border-t border-border">
                         <td colSpan={4} className="py-2 text-right font-medium">
-                          Subtotal
+                          {t("page.billing.subtotal")}
                         </td>
                         <td className="py-2 text-right tabular-nums">
                           {formatCurrency(detail.data.subtotal)}
@@ -1284,7 +1304,7 @@ function InvoiceRow({
                       </tr>
                       <tr>
                         <td colSpan={4} className="py-1 text-right text-muted-foreground">
-                          Tax
+                          {t("page.billing.tax")}
                         </td>
                         <td className="py-1 text-right tabular-nums text-muted-foreground">
                           {formatCurrency(detail.data.tax)}
@@ -1292,7 +1312,7 @@ function InvoiceRow({
                       </tr>
                       <tr className="font-semibold">
                         <td colSpan={4} className="py-2 text-right">
-                          Total
+                          {t("page.billing.total")}
                         </td>
                         <td className="py-2 text-right tabular-nums">
                           {formatCurrency(detail.data.total)}
@@ -1303,7 +1323,7 @@ function InvoiceRow({
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    No line items on this invoice.
+                    {t("page.billing.noLineItems")}
                   </p>
                 )}
 
@@ -1312,27 +1332,27 @@ function InvoiceRow({
                   <div className="flex items-center justify-between rounded-lg border border-border bg-background p-3 text-sm">
                     <div className="flex items-center gap-6">
                       <span>
-                        Total:{" "}
+                        {t("page.billing.totalLabel")}{" "}
                         <span className="font-semibold">
                           {formatCurrency(detail.data.total)}
                         </span>
                       </span>
                       <span>
-                        Paid:{" "}
+                        {t("page.billing.paidLabel")}{" "}
                         <span className="font-semibold text-green-600">
                           {formatCurrency(detail.data.paidAmount)}
                         </span>
                       </span>
                       {Number(detail.data.adjustedAmount ?? 0) > 0 && (
                         <span>
-                          Adjusted:{" "}
+                          {t("page.billing.adjustedLabel")}{" "}
                           <span className="font-semibold text-teal-600">
                             {formatCurrency(detail.data.adjustedAmount)}
                           </span>
                         </span>
                       )}
                       <span>
-                        Balance:{" "}
+                        {t("page.billing.balanceLabel")}{" "}
                         <span className="font-semibold text-red-600">
                           {formatCurrency(detail.data.balanceDue)}
                         </span>
@@ -1386,7 +1406,7 @@ function InvoiceRow({
                         }}
                       >
                         <Download className="mr-1 h-3.5 w-3.5" />
-                        Download PDF
+                        {t("page.billing.downloadPdf")}
                       </Button>
                       {canManageBilling &&
                         (invoice.status === "sent" ||
@@ -1413,7 +1433,7 @@ function InvoiceRow({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Failed to load invoice details.
+                {t("page.billing.failedToLoadDetails")}
               </p>
             )}
           </td>
@@ -1424,9 +1444,10 @@ function InvoiceRow({
 }
 
 function EmailInvoiceButton({ invoiceId }: { invoiceId: string }) {
+  const { t } = useLocale();
   const sendInvoiceEmail = trpc.notifications.sendInvoiceEmail.useMutation({
     onSuccess: () => {
-      toast.success("Invoice emailed");
+      toast.success(t("page.billing.invoiceEmailed"));
     },
     onError: (err) => {
       toast.error(err.message);
@@ -1448,7 +1469,7 @@ function EmailInvoiceButton({ invoiceId }: { invoiceId: string }) {
       ) : (
         <Mail className="mr-1 h-3.5 w-3.5" />
       )}
-      Email Invoice
+      {t("page.billing.emailInvoice")}
     </Button>
   );
 }
@@ -1472,6 +1493,7 @@ function PaymentSection({
   billingTimeZone?: string | null;
   canManageBilling: boolean;
 }) {
+  const { t } = useLocale();
   const formatCurrency = useCurrencyFormatter();
   const [showPaymentForm, setShowPaymentForm] = useState(false);
   const [showAdjustmentForm, setShowAdjustmentForm] = useState(false);
@@ -1503,7 +1525,7 @@ function PaymentSection({
 
   const recordPayment = trpc.billing.recordPayment.useMutation({
     onSuccess: () => {
-      toast.success("Payment recorded");
+      toast.success(t("page.billing.paymentRecorded"));
       utils.billing.listPayments.invalidate({ invoiceId });
       utils.billing.listInvoices.invalidate();
       utils.billing.getInvoice.invalidate({ id: invoiceId });
@@ -1521,7 +1543,7 @@ function PaymentSection({
 
   const applyAdjustment = trpc.billing.applyInvoiceAdjustment.useMutation({
     onSuccess: () => {
-      toast.success("Invoice adjustment applied");
+      toast.success(t("page.billing.adjustmentApplied"));
       utils.billing.listAdjustments.invalidate({ invoiceId });
       utils.billing.listInvoices.invalidate();
       utils.billing.getInvoice.invalidate({ id: invoiceId });
@@ -1540,7 +1562,7 @@ function PaymentSection({
   const cardCheckout = trpc.billing.createCardPaymentCheckout.useMutation({
     onSuccess: ({ url }) => {
       if (!isSafeCheckoutRedirectUrl(url)) {
-        toast.error("Card checkout is unavailable. Please try again.");
+        toast.error(t("page.billing.cardCheckoutUnavailable"));
         return;
       }
       window.location.href = url;
@@ -1552,7 +1574,7 @@ function PaymentSection({
 
   const refundPayment = trpc.billing.refundPayment.useMutation({
     onSuccess: () => {
-      toast.success("Payment refunded");
+      toast.success(t("page.billing.paymentRefunded"));
       setRefundTarget(null);
       setRefundReason("");
       setRefundDueDate("");
@@ -1664,7 +1686,7 @@ function PaymentSection({
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h4 className="text-sm font-medium">Payments &amp; Adjustments</h4>
+        <h4 className="text-sm font-medium">{t("page.billing.paymentsAndAdjustments")}</h4>
         {canCollect && (
           <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-3">
             <Button
@@ -1674,7 +1696,7 @@ function PaymentSection({
               onClick={handleOpenForm}
             >
               <DollarSign className="mr-1 h-3.5 w-3.5" />
-              Record Payment
+              {t("page.billing.recordPayment")}
             </Button>
             <Button
               variant="outline"
@@ -1688,8 +1710,8 @@ function PaymentSection({
               onClick={() => cardCheckout.mutate({ invoiceId })}
               title={
                 cardPaymentsUnavailable
-                  ? "Card payments are not configured"
-                  : "Take card payment"
+                  ? t("page.billing.cardPaymentsNotConfigured")
+                  : t("page.billing.takeCardPayment")
               }
             >
               {cardCheckout.isPending ? (
@@ -1697,7 +1719,7 @@ function PaymentSection({
               ) : (
                 <CreditCard className="mr-1 h-3.5 w-3.5" />
               )}
-              Take Card
+              {t("page.billing.takeCard")}
             </Button>
             <Button
               variant="outline"
@@ -1706,7 +1728,7 @@ function PaymentSection({
               onClick={handleOpenAdjustmentForm}
             >
               <DollarSign className="mr-1 h-3.5 w-3.5" />
-              Credit / Write Off
+              {t("page.billing.creditWriteOff")}
             </Button>
           </div>
         )}
@@ -1714,14 +1736,14 @@ function PaymentSection({
 
       {canCollect && cardPaymentsUnavailable && (
         <p className="text-xs text-muted-foreground">
-          Card payments are not configured.
+          {t("page.billing.cardPaymentsNotConfiguredNote")}
         </p>
       )}
 
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-        <span>Paid {formatCurrency(invoicePaidAmount)}</span>
-        <span>Adjusted {formatCurrency(invoiceAdjustedAmount)}</span>
-        <span>Balance {formatCurrency(invoiceBalanceDue)}</span>
+        <span>{t("page.billing.paidShort").replace("{amount}", formatCurrency(invoicePaidAmount))}</span>
+        <span>{t("page.billing.adjustedShort").replace("{amount}", formatCurrency(invoiceAdjustedAmount))}</span>
+        <span>{t("page.billing.balanceShort").replace("{amount}", formatCurrency(invoiceBalanceDue))}</span>
       </div>
 
       {/* Payment form */}
@@ -1730,7 +1752,7 @@ function PaymentSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1">
-                Amount
+                {t("page.billing.amount")}
               </label>
               <Input
                 type="number"
@@ -1744,7 +1766,7 @@ function PaymentSection({
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1">
-                Method
+                {t("page.billing.method")}
               </label>
               <select
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -1753,20 +1775,20 @@ function PaymentSection({
               >
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m.value} value={m.value}>
-                    {m.label}
+                    {t(m.labelKey)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1">
-                Notes (optional)
+                {t("page.billing.notesOptional")}
               </label>
               <Input
                 value={paymentNotes}
                 maxLength={BILLING_NOTES_MAX_LENGTH}
                 onChange={(e) => setPaymentNotes(e.target.value)}
-                placeholder="Reference, check #, etc."
+                placeholder={t("page.billing.referenceCheckPlaceholder")}
               />
             </div>
           </div>
@@ -1777,7 +1799,7 @@ function PaymentSection({
               onClick={handleRecordPayment}
               disabled={!canRecordPayment}
             >
-              {recordPayment.isPending ? "Recording..." : "Record Payment"}
+              {recordPayment.isPending ? t("page.billing.recording") : t("page.billing.recordPayment")}
             </Button>
             <Button
               variant="ghost"
@@ -1788,7 +1810,7 @@ function PaymentSection({
                 setShowPaymentForm(false);
               }}
             >
-              Cancel
+              {t("page.billing.cancel")}
             </Button>
           </div>
           {recordPayment.isError && (
@@ -1804,7 +1826,7 @@ function PaymentSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1">
-                Type
+                {t("page.billing.type")}
               </label>
               <select
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -1813,13 +1835,13 @@ function PaymentSection({
                   setAdjustmentType(e.target.value as "credit" | "write_off")
                 }
               >
-                <option value="credit">Credit</option>
-                <option value="write_off">Write-off</option>
+                <option value="credit">{t("page.billing.credit")}</option>
+                <option value="write_off">{t("page.billing.writeOff")}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1">
-                Amount
+                {t("page.billing.amount")}
               </label>
               <Input
                 type="number"
@@ -1833,13 +1855,13 @@ function PaymentSection({
             </div>
             <div>
               <label className="block text-xs font-medium text-muted-foreground mb-1">
-                Reason
+                {t("page.billing.reason")}
               </label>
               <Input
                 value={adjustmentReason}
                 maxLength={BILLING_ADJUSTMENT_REASON_MAX_LENGTH}
                 onChange={(e) => setAdjustmentReason(e.target.value)}
-                placeholder="Discount, courtesy, bad debt"
+                placeholder={t("page.billing.discountCourtesyPlaceholder")}
               />
             </div>
           </div>
@@ -1850,7 +1872,7 @@ function PaymentSection({
               onClick={handleApplyAdjustment}
               disabled={!canApplyAdjustment}
             >
-              {applyAdjustment.isPending ? "Applying..." : "Apply Adjustment"}
+              {applyAdjustment.isPending ? t("page.billing.applying") : t("page.billing.applyAdjustment")}
             </Button>
             <Button
               variant="ghost"
@@ -1861,7 +1883,7 @@ function PaymentSection({
                 setShowAdjustmentForm(false);
               }}
             >
-              Cancel
+              {t("page.billing.cancel")}
             </Button>
           </div>
           {applyAdjustment.isError && (
@@ -1874,26 +1896,26 @@ function PaymentSection({
 
       {/* Payment list */}
       {paymentsQuery.isLoading ? (
-        <p className="text-xs text-muted-foreground">Loading payments...</p>
+        <p className="text-xs text-muted-foreground">{t("page.billing.loadingPayments")}</p>
       ) : paymentsQuery.data && paymentsQuery.data.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Date
+                {t("page.billing.table.date")}
               </th>
               <th className="py-2 text-right font-medium text-muted-foreground">
-                Amount
+                {t("page.billing.amount")}
               </th>
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Method
+                {t("page.billing.method")}
               </th>
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Received By
+                {t("page.billing.table.receivedBy")}
               </th>
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Notes
+                {t("page.billing.table.notes")}
               </th>
               {canRefund && <th className="py-2" />}
             </tr>
@@ -1947,7 +1969,7 @@ function PaymentSection({
                           });
                         }}
                       >
-                        Refund
+                        {t("page.billing.refund")}
                       </Button>
                     )}
                   </td>
@@ -1958,30 +1980,30 @@ function PaymentSection({
           </table>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">No payments recorded.</p>
+        <p className="text-xs text-muted-foreground">{t("page.billing.noPaymentsRecorded")}</p>
       )}
 
       {adjustmentsQuery.isLoading ? (
-        <p className="text-xs text-muted-foreground">Loading adjustments...</p>
+        <p className="text-xs text-muted-foreground">{t("page.billing.loadingAdjustments")}</p>
       ) : adjustmentsQuery.data && adjustmentsQuery.data.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Date
+                {t("page.billing.table.date")}
               </th>
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Type
+                {t("page.billing.type")}
               </th>
               <th className="py-2 text-right font-medium text-muted-foreground">
-                Amount
+                {t("page.billing.amount")}
               </th>
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Created By
+                {t("page.billing.table.createdBy")}
               </th>
               <th className="py-2 text-left font-medium text-muted-foreground">
-                Reason
+                {t("page.billing.table.reason")}
               </th>
             </tr>
           </thead>
@@ -2018,21 +2040,24 @@ function PaymentSection({
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          No credits or write-offs recorded.
+          {t("page.billing.noAdjustmentsRecorded")}
         </p>
       )}
       <ActionConfirmationDialog
         open={refundTarget !== null}
-        title="Refund payment?"
-        description={`Refund ${formatCurrency(refundTarget?.amount ?? "0")}? Card payments are refunded through Stripe.`}
-        confirmLabel="Refund payment"
+        title={t("page.billing.refundPaymentTitle")}
+        description={t("page.billing.refundPaymentDescription").replace(
+          "{amount}",
+          formatCurrency(refundTarget?.amount ?? "0"),
+        )}
+        confirmLabel={t("page.billing.refundPaymentConfirm")}
         confirmVariant="destructive"
         isPending={refundPayment.isPending}
         reason={{
-          label: "Reason for refund",
+          label: t("page.billing.reasonForRefund"),
           value: refundReason,
           onChange: setRefundReason,
-          placeholder: "Explain the refund for the audit trail",
+          placeholder: t("page.billing.explainRefund"),
           minLength: BILLING_ACTION_REASON_MIN_LENGTH,
           maxLength: BILLING_ACTION_REASON_MAX_LENGTH,
         }}
@@ -2043,7 +2068,7 @@ function PaymentSection({
           htmlFor={`refund-due-date-${invoiceId}`}
           className="text-sm font-medium"
         >
-          Due date if this refund reopens the visit balance
+          {t("page.billing.refundDueDateLabel")}
         </label>
         <Input
           id={`refund-due-date-${invoiceId}`}
@@ -2054,7 +2079,7 @@ function PaymentSection({
           onChange={(event) => setRefundDueDate(event.target.value)}
         />
         <p className="mt-1 text-xs text-muted-foreground">
-          Required when a completed, paid visit becomes accounts receivable.
+          {t("page.billing.refundDueDateNote")}
         </p>
       </ActionConfirmationDialog>
     </div>
